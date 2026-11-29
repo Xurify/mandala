@@ -44,11 +44,11 @@ describe('share encoding', () => {
 		const data = emptyChart();
 		data.brief = { timeline: 'October' };
 		data.icons = { 'youtube.com': 'data:image/png;base64,AAAA' };
-		data.tools = { p0: [{ id: 't', url: 'https://youtu.be/x', title: 'X', kind: 'repeat', opened: ['2026-10-01'], known: true }] };
+		data.tools = { p0: [{ id: 't', url: 'https://youtu.be/x', title: 'X', opened: ['2026-10-01'] }] };
 		const shared = forSharing(data);
 		expect(shared.brief).toBeUndefined();
 		expect(shared.icons).toBeUndefined();
-		expect(shared.tools).toEqual({ p0: [{ id: 't', url: 'https://youtu.be/x', title: 'X', kind: 'repeat' }] });
+		expect(shared.tools).toEqual({ p0: [{ id: 't', url: 'https://youtu.be/x', title: 'X' }] });
 		expect(data.tools.p0![0]!.opened).toEqual(['2026-10-01']);
 	});
 

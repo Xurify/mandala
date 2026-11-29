@@ -7,7 +7,7 @@
 	import Icon from './Icon.svelte';
 	import ToolFace from './ToolFace.svelte';
 	import IconButton from './ui/IconButton.svelte';
-	import { dealOrder, dealTools, toolsFor } from '$lib/chart/tools';
+	import { byLastOpened, shelfOf } from '$lib/chart/tools';
 	import { dealFirst, finishedOn } from '$lib/chart/board';
 	import { welcomeBack } from '$lib/chart/helper';
 	import { readyChime } from '$lib/chart/chime';
@@ -23,8 +23,6 @@
 	import { cn } from './ui/cn';
 
 	const dateKey = chart.today;
-	/** Tools passed over with "Another" this visit, per action. Forgotten on reload, so nothing is lost. */
-	let passed = $state<Map<ActionId, Set<string>>>(new Map());
 
 	type ActionEntry = {
 		id: ActionId;
@@ -56,8 +54,6 @@
 	});
 
 	const pickable = $derived(allActions.filter((entry) => isOpenFocus(entry.meta)));
-	/** Today's tool per action, dealt routines first so two on one shelf never show the same thing. */
-	const dealt = $derived(dealTools(chart.data, dealOrder(chart.data), new Date(), passed));
 
 	let minuteNow = $state(Date.now());
 	$effect(() => {
@@ -70,12 +66,6 @@
 	function startTimer(action: ActionId, length?: number): void {
 		readyChime();
 		chart.startTimer(action, length);
-	}
-
-	function passOver(key: ActionId, id: string): void {
-		const next = new Map(passed);
-		next.set(key, new Set([...(passed.get(key) ?? []), id]));
-		passed = next;
 	}
 
 	function openKeys(keys: ActionId[]): ActionId[] {
@@ -162,6 +152,18 @@
 
 	const closed = $derived((confirmed || pickable.length === 0) && allDone);
 
+	const SHELF_SHOWN = 3;
+	const shelfRows = $derived.by((): Map<ActionId, number> => {
+		const rows = new Map<ActionId, number>();
+		const seen = new Set<number>();
+		for (const entry of [...habits, ...focusEntries]) {
+			if (seen.has(entry.pillarIndex)) continue;
+			seen.add(entry.pillarIndex);
+			if (shelfOf(chart.data, entry.pillarIndex).length > 0) rows.set(entry.id, entry.pillarIndex);
+		}
+		return rows;
+	});
+
 	const closedEntries = $derived(confirmed ? [...habits, ...focusEntries] : habits);
 
 	const movedPillars = $derived([...new Set(closedEntries.map((entry) => entry.pillarIndex))].sort((a, b) => a - b));
@@ -220,7 +222,7 @@
 {#snippet checkRow(entry: ActionEntry)}
 	{@const isChecked = ticked(entry.id)}
 	{@const justChecked = justCheckedKey === entry.id}
-	{@const tool = dealt.get(entry.id) ?? null}
+	{@const shelf = shelfRows.has(entry.id) ? byLastOpened(shelfOf(chart.data, entry.pillarIndex)) : []}
 	{@const timed = chart.timer?.action === entry.id ? chart.timer : null}
 	{@const spent = minutesOn(chart.data, dateKey, entry.id)}
 	<div class="group/row flex flex-col">
@@ -300,7 +302,7 @@
 			</Menu>
 		{/if}
 		</div>
-		{#if tool || entry.meta?.note || spent > 0}
+		{#if shelf.length > 0 || entry.meta?.note || spent > 0}
 			<!-- Lined up under the text: the row's padding, the check, and the gap between them. -->
 			<div class="-mt-0.5 flex min-w-0 flex-col gap-0.5 ps-[46px] pe-3 pb-2.5">
 				{#if spent > 0}
@@ -308,28 +310,26 @@
 						<Icon name="clock" size={12} />{formatMinutes(spent)} today
 					</span>
 				{/if}
-				{#if tool}
-					<div class="flex min-w-0 items-center gap-1 rounded-[16px] bg-bg p-1.5 pe-1" role="group" aria-label="Today's tool for {entry.text}">
-						<a
-							href={tool.url}
-							target="_blank"
-							rel="noopener noreferrer"
-							class="flex min-w-0 flex-1 items-center rounded-[12px] px-1 py-0.5 text-text no-underline hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
-							onclick={() => chart.openTool(entry.pillarIndex, tool.id)}
-						>
-							<ToolFace {tool} class="min-w-0 flex-1" />
-						</a>
-						{#if toolsFor(chart.data, entry.id).filter((other) => !other.known).length > 1}
-							<IconButton
-								icon="refresh"
-								label="Another tool for {entry.text}"
-								class="size-9 shrink-0 text-muted hover:bg-surface hover:text-text coarse:size-11"
-								onclick={() => passOver(entry.id, tool.id)}
-							/>
-						{/if}
+				{#if shelf.length > 0}
+					<div class="flex min-w-0 items-start gap-1 rounded-[16px] bg-bg p-1.5 pe-1" role="group" aria-label="{entry.pillarName} shelf">
+						<ul class="m-0 flex min-w-0 flex-1 list-none flex-col gap-0.5 p-0">
+							{#each shelf.slice(0, SHELF_SHOWN) as tool (tool.id)}
+								<li class="min-w-0">
+									<a
+										href={tool.url}
+										target="_blank"
+										rel="noopener noreferrer"
+										class="flex min-w-0 items-center rounded-[12px] px-1 py-0.5 text-text no-underline hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
+										onclick={() => chart.openTool(entry.pillarIndex, tool.id)}
+									>
+										<ToolFace {tool} class="min-w-0 flex-1" />
+									</a>
+								</li>
+							{/each}
+						</ul>
 						<IconButton
 							icon="shelf"
-							label="Open the {entry.pillarName} shelf"
+							label={shelf.length > SHELF_SHOWN ? `Open the ${entry.pillarName} shelf, ${shelf.length} links` : `Open the ${entry.pillarName} shelf`}
 							class="size-9 shrink-0 text-muted hover:bg-surface hover:text-text coarse:size-11"
 							onclick={() => chart.openShelf(entry.pillarIndex)}
 						/>

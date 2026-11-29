@@ -6,7 +6,6 @@
 	import { chart } from '$lib/chart/chart.svelte';
 	import { agentTarget, helper } from '$lib/chart/helper.svelte';
 	import { agentTools, registerAgentTools } from '$lib/chart/webmcp';
-	import { isHello, isIngestRequest, ready } from '$lib/chart/ingest';
 	import {
 		blockOfKey,
 		getByKey,
@@ -20,7 +19,6 @@
 	import type { AppTheme, ChartLayout, ViewScale } from '$lib/chart/chart.svelte';
 	import { ACCENTS } from '$lib/chart/accent';
 	import { applyAccent, applyTheme } from '$lib/chart/theme';
-	import { listVersions } from '$lib/chart/versions';
 	import type { Preset } from '$lib/chart/presets';
 	import { decodeChartShare, isShareHash } from '$lib/chart/share';
 	import { normalizeSyncKey } from '$lib/chart/sync/key';
@@ -57,7 +55,6 @@
 	import ShareDialog from './ShareDialog.svelte';
 	import SyncDialog from './SyncDialog.svelte';
 	import SharedPagesDialog from './SharedPagesDialog.svelte';
-	import VersionsDialog from './VersionsDialog.svelte';
 	import Icon from './Icon.svelte';
 	import { cn } from './ui/cn';
 	import { fieldInk, iconButton } from './ui/styles';
@@ -100,11 +97,9 @@
 	let incomingShare = $state<ChartData | null>(null);
 	let syncOpen = $state(false);
 	let syncJoining = $state<string | null>(null);
-	let versionsOpen = $state(false);
 	let sharesOpen = $state(false);
 	let paletteOpen = $state(false);
 	let moreOpen = $state(false);
-	let keptVersions = $state(0);
 	let paletteQuery = $state('');
 	let shortcutsOpen = $state(false);
 	let modKey = $state('Ctrl');
@@ -140,7 +135,7 @@
 		for (const other of setup.others ?? []) chart.applyDraft(other, true);
 		if (setup.data) chart.importChart(setup.data, `Demo ready: ${demo?.title ?? id}.`);
 		if (setup.share) chart.adoptShare(setup.share);
-		else if (chart.dirty) chart.newChart();
+		else if (!setup.data && chart.dirty) chart.newChart();
 		chart.setViewMode(setup.view, false);
 		for (let copy = 0; copy < (setup.copies ?? 0); copy++) chart.duplicateChart();
 		if (setup.startSheet) chart.openStartSheet(setup.startSheet.borrowedPreset);
@@ -184,7 +179,6 @@
 			});
 		}
 		modKey = modifierLabel(isApplePlatform(navigator.userAgent));
-		countVersions();
 		applyTheme(chart.theme);
 		applyAccent(chart.accent);
 		const themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -239,18 +233,8 @@
 		const agents = new AbortController();
 		registerAgentTools(agentTarget, agents.signal);
 
-		// A browser extension on this page posts the time it measured; the chart answers every message it understands.
-		const handleIngest = (event: MessageEvent): void => {
-			if (event.source !== window || event.origin !== window.location.origin) return;
-			if (isHello(event.data)) window.postMessage(ready(), window.location.origin);
-			else if (isIngestRequest(event.data)) window.postMessage(chart.ingest(event.data), window.location.origin);
-		};
-		window.addEventListener('message', handleIngest);
-		window.postMessage(ready(), window.location.origin);
-
 		return () => {
 			agents.abort();
-			window.removeEventListener('message', handleIngest);
 			themeMediaQuery.removeEventListener('change', handleThemeChange);
 			mobileMediaQuery.removeEventListener('change', handleMobileChange);
 			window.removeEventListener('hashchange', handleShareHash);
@@ -452,10 +436,6 @@
 		}
 	}
 
-	function countVersions(): void {
-		void listVersions().then((list) => (keptVersions = list.length));
-	}
-
 	function isTheme(value: string): value is AppTheme {
 		return value === 'system' || value === 'light' || value === 'dark';
 	}
@@ -589,7 +569,6 @@
 			{ id: 'import', label: 'Import chart', section: 'Actions', icon: 'upload', run: () => (importOpen = true) },
 			{ id: 'print', label: 'Print chart', section: 'Actions', icon: 'printer', run: () => window.print() },
 			{ id: 'sync', label: 'Sync devices', section: 'Actions', icon: 'devices', run: () => (syncOpen = true) },
-			{ id: 'versions', label: 'Earlier versions', section: 'Actions', icon: 'clock', run: () => (versionsOpen = true) },
 			{ id: 'shares', label: 'Shared pages', section: 'Actions', icon: 'eye', run: () => (sharesOpen = true) },
 			{
 				id: 'shortcuts',
@@ -769,7 +748,7 @@
 				/>
 			{/if}
 
-			<Menu label="More actions" class={showStartSheet ? 'ms-auto' : undefined} bind:open={moreOpen} onopenchange={(open) => open && countVersions()}>
+			<Menu label="More actions" class={showStartSheet ? 'ms-auto' : undefined} bind:open={moreOpen}>
 				<div class="flex gap-px">
 					<MenuItem icon="download" class="flex-1" onclick={handleOpenExport}>Export</MenuItem>
 					<MenuItem icon="upload" class="flex-1" onclick={handleOpenImport}>Import</MenuItem>
@@ -785,9 +764,6 @@
 					{/if}
 				{/if}
 				<MenuItem icon="devices" badge={syncBadge} onclick={() => (syncOpen = true)}>Sync devices</MenuItem>
-				{#if keptVersions}
-					<MenuItem icon="clock" count={keptVersions} onclick={() => (versionsOpen = true)}>Earlier versions</MenuItem>
-				{/if}
 				{#if chart.shares.length}
 					<MenuItem icon="eye" count={chart.shares.length} onclick={() => (sharesOpen = true)}>Shared pages</MenuItem>
 				{/if}
@@ -898,7 +874,6 @@
 		<DuplicateChart bind:open={chart.duplicating} />
 		<ShareDialog bind:open={shareOpen} data={incomingShare} onapply={handleApplyShare} />
 		<SyncDialog bind:open={syncOpen} bind:joining={syncJoining} />
-		<VersionsDialog bind:open={versionsOpen} />
 		<SharedPagesDialog bind:open={sharesOpen} />
 		<CommandPalette bind:open={paletteOpen} bind:query={paletteQuery} commands={paletteCommands} />
 		<ShortcutsDialog bind:open={shortcutsOpen} mod={modKey} desktop={!isMobile} />

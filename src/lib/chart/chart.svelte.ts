@@ -44,7 +44,6 @@ import {
   parseShare,
   type SessionMode,
   type Tool,
-  type ToolKind,
   type WeekReflection,
 } from "./model.ts";
 import { DEFAULT_ACCENT, type AccentId } from "./accent.ts";
@@ -85,11 +84,8 @@ import {
 } from "./toast.ts";
 import { publishChart, unpublishChart } from "./sync/publish.ts";
 import { pageText } from "./share.ts";
-import { overlayLocalEdits, putWords, type Clash } from "./sync/sync.ts";
 import { DeviceSync } from "./sync/device.svelte.ts";
 import { localChart, withCharts, type SyncedChart } from "./sync/plan.ts";
-import { keepVersion, type Version } from "./versions.ts";
-import { ingest as ingestSessions, ingestWords, type IngestRequest, type IngestResult } from "./ingest.ts";
 import {
   addSession,
   BREAK_MINUTES,
@@ -300,11 +296,8 @@ export class ChartStore {
       return $state.snapshot(this.#library) as ChartLibrary;
     },
     adopt: (next, from, changed) => this.#adoptSynced(next, from, changed),
-    clashed: (clashes, lost) => this.#clashed(clashes, lost),
+    copied: (copies) => this.#copied(copies),
   });
-  /** What Undo on a sync slip puts back: the other device's words, or a chart deleted for good elsewhere. */
-  #syncUndo = new Map<string, { chartId: string; clashes: Clash[] } | { lost: SyncedChart; blank: string | null }>();
-  #syncSeq = 1;
 
   /** The page this chart is published to lives on the chart (`data.share`), so every synced device can update or stop it. */
   get shareId(): string {
@@ -575,7 +568,7 @@ export class ChartStore {
   }
 
   /**
-   * Charts that came from another device. Lines typed here while the round ran stay on top. An adopted chart
+   * Charts that came from another device. A chart typed in while the round ran stays as it is here, and goes up next round. An adopted chart
    * is stamped later than the copy it replaces, so another tab still holding that copy does not keep it as newer.
    */
   #adoptSynced(planned: ChartLibrary, from: ChartLibrary, changed: readonly string[]): void {
@@ -590,13 +583,11 @@ export class ChartStore {
         changes.set(id, null);
         continue;
       }
-      if (!now && target.deletedAt === undefined) added += 1;
       const before = localChart(from, id);
-      if (now && JSON.stringify(now.data) !== JSON.stringify(target.data)) void keepVersion({ chartId: id, at: Date.now(), why: "synced", data: now.data });
-      const typed = before && now && JSON.stringify(before.data) !== JSON.stringify(now.data);
-      const data = typed ? overlayLocalEdits(before.data, now.data, target.data) : target.data;
+      if (before && now && JSON.stringify(before.data) !== JSON.stringify(now.data)) continue;
+      if (!now && target.deletedAt === undefined) added += 1;
       const touched = now ? Math.max(now.updatedAt, now.deletedAt ?? 0) + 1 : 0;
-      changes.set(id, { ...target, data, updatedAt: Math.max(target.updatedAt, touched) });
+      changes.set(id, { ...target, updatedAt: Math.max(target.updatedAt, touched) });
     }
     const was = this.#library.activeId;
     const shown = JSON.stringify(this.data);
@@ -615,84 +606,15 @@ export class ChartStore {
     else if (this.#library.activeId === was && JSON.stringify(this.data) !== shown) this.say("Updated from your other device.");
   }
 
-  #clashed(clashes: readonly { id: string; clashes: Clash[]; outvoted: SyncedChart }[], lost: readonly SyncedChart[]): void {
-    for (const { id, clashes: lines, outvoted } of clashes) {
-      const why = lines[0]?.kept === "theirs" ? "yours" : "theirs";
-      void keepVersion({ chartId: id, at: Date.now(), why, data: outvoted.data });
-      const token = `sync:${this.#syncSeq++}`;
-      this.#syncUndo.set(token, { chartId: id, clashes: lines });
-      const kept = lines[0]!.kept === "theirs" ? lines[0]!.theirs : lines[0]!.mine;
-      const words = kept.trim().replace(/\s+/g, " ");
-      const subject = lines.length > 1 ? `${lines.length} lines` : `“${words.length > 60 ? `${words.slice(0, 59)}…` : words}”`;
-      this.#place({ key: token, kicker: "Changed on both devices", subject, undo: [token] });
-    }
-    // When the deleted chart was the last one, a blank took its place. Undo drops that blank, if still blank.
-    const only = this.#library.charts.length === 1 ? this.#library.charts[0] : undefined;
-    const blank = only && !hasContent(only.data) ? only.id : null;
-    for (const chart of lost) {
-      void keepVersion({ chartId: chart.id, at: Date.now(), why: "deleted", data: chart.data });
-      const token = `sync:${this.#syncSeq++}`;
-      this.#syncUndo.set(token, { lost: chart, blank });
-      this.#place({ key: token, kicker: "Deleted on your other device", subject: titleOf(chart.data), undo: [token] });
-    }
-  }
-
-  /** Puts the other device's words back, or brings a chart deleted elsewhere back as a new copy, since its id is gone for good. */
-  #undoSync(token: string): void {
-    const kept = this.#syncUndo.get(token);
-    this.#syncUndo.delete(token);
-    if (!kept) return;
+  #copied(copies: readonly SyncedChart[]): void {
     this.#flush();
-    if ("lost" in kept) {
-      const record = newRecord(cloneChart(kept.lost.data));
-      const stillBlank = (each: ChartRecord) => each.id === kept.blank && !hasContent(each.data);
-      this.#library.charts = [...this.#library.charts.filter((each) => !stillBlank(each)), record];
-      this.#library.activeId = record.id;
-      this.data = cloneChart(record.data);
-      this.#resetView();
-      this.saveNow();
-      this.say("Brought it back as a new chart.");
-      return;
+    for (const copy of copies) {
+      const data = cloneChart(copy.data);
+      delete data.share;
+      this.#library.charts = [...this.#library.charts, newRecord(data)];
+      this.say(`Changed on two devices at once. Kept both versions of “${titleOf(data)}”.`);
     }
-    const other = (clash: Clash) => (clash.kept === "theirs" ? clash.mine : clash.theirs);
-    if (kept.chartId === this.#library.activeId) {
-      for (const clash of kept.clashes) putWords(this.data, clash.ref, other(clash));
-      this.data = { ...this.data };
-      this.save();
-      return;
-    }
-    const record = this.#library.charts.find((each) => each.id === kept.chartId);
-    if (!record) return;
-    const data = cloneChart(record.data);
-    for (const clash of kept.clashes) putWords(data, clash.ref, other(clash));
-    this.#library.charts = this.#library.charts.map((each) => (each.id === kept.chartId ? { ...each, data, updatedAt: Date.now() } : each));
     this.saveNow();
-  }
-
-  /**
-   * An earlier version takes the chart's place, after a copy of what is there now is kept, so going back can be
-   * undone the same way. A chart no longer here comes back as a new one.
-   */
-  restoreVersion(version: Version): void {
-    this.#flush();
-    const live = this.#library.charts.find((record) => record.id === version.chartId);
-    const data = cloneChart(version.data);
-    // The page belongs to the chart as it is, not to the version that comes back.
-    if (live?.data.share) data.share = { ...live.data.share };
-    else delete data.share;
-    if (live) {
-      void keepVersion({ chartId: live.id, at: Date.now(), why: "restored", data: cloneChart(live.data) });
-      this.#library.charts = this.#library.charts.map((record) => (record.id === live.id ? { ...record, data } : record));
-      this.#library.activeId = live.id;
-    } else {
-      const record = newRecord(data);
-      this.#library.charts = [...this.#library.charts, record];
-      this.#library.activeId = record.id;
-    }
-    this.data = cloneChart(activeRecord(this.#library).data);
-    this.#resetView();
-    this.saveNow();
-    this.say(live ? "Went back to an earlier version." : "Brought it back as a new chart.");
   }
 
   #follow(was: string, editing: boolean): void {
@@ -787,13 +709,11 @@ export class ChartStore {
     if (!front || front.undo.length === 0) return;
     const ids = front.undo;
     this.slips = this.slips.filter((slip) => slip.id !== front.id);
-    const synced = ids.filter((id) => this.#syncUndo.has(id));
-    for (const token of synced) this.#undoSync(token);
     const tools = ids.filter((id) => this.#removedTools.has(id));
     for (const token of tools) this.#restoreTool(token);
     const time = ids.filter((id) => this.#removedTime.has(id));
     for (const token of time) this.#restoreTime(token);
-    this.restoreCharts(ids.filter((id) => !tools.includes(id) && !time.includes(id) && !synced.includes(id)));
+    this.restoreCharts(ids.filter((id) => !tools.includes(id) && !time.includes(id)));
   }
 
   holdToasts(held: boolean): void {
@@ -1186,17 +1106,6 @@ export class ChartStore {
     this.save();
   }
 
-  /** Time measured on a page by a browser extension. Each session is logged once, by its id. */
-  ingest(request: IngestRequest): IngestResult {
-    const { changed, logged, result } = ingestSessions(this.data, request);
-    if (changed) {
-      this.data = { ...this.data };
-      this.save();
-      this.say(ingestWords(this.data, logged));
-    }
-    return result;
-  }
-
   setPassiveWeight(weight: number): void {
     if (parsePassiveWeight(weight) === undefined) return;
     if (weight === PASSIVE_WEIGHT) {
@@ -1227,8 +1136,8 @@ export class ChartStore {
     this.pendingLink = url;
   }
 
-  addTool(pillarIndex: number, url: string, title = "", kind: ToolKind = "repeat"): Tool {
-    const tool = newTool(url, title, kind);
+  addTool(pillarIndex: number, url: string, title = ""): Tool {
+    const tool = newTool(url, title);
     const key = `p${pillarIndex}`;
     const tools = { ...this.data.tools, [key]: [...(this.data.tools?.[key] ?? []), tool] };
     this.data = { ...this.data, tools };
@@ -1239,8 +1148,7 @@ export class ChartStore {
   updateTool(pillarIndex: number, id: string, patch: Partial<Tool>): void {
     this.#patchTool(pillarIndex, id, (tool) => {
       const next = { ...tool, ...patch };
-      if (next.kind === "staple") delete next.known;
-      for (const field of ["action", "known", "opened"] as const) if (next[field] === undefined) delete next[field];
+      if (next.opened === undefined) delete next.opened;
       return next;
     });
   }
@@ -1285,9 +1193,7 @@ export class ChartStore {
       const rest = from.filter((each) => each.id !== id);
       if (rest.length > 0) tools[`p${pillarIndex}`] = rest;
       else delete tools[`p${pillarIndex}`];
-      const kept = { ...tool };
-      delete kept.action;
-      tools = { ...tools, [`p${to}`]: [...(tools[`p${to}`] ?? []), kept] };
+      tools = { ...tools, [`p${to}`]: [...(tools[`p${to}`] ?? []), tool] };
       moved++;
     }
     if (moved === 0) return;

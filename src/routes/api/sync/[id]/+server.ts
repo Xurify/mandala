@@ -39,13 +39,8 @@ export const PUT: RequestHandler = async ({ params, request, getClientAddress })
 	const expected = createOnly ? null : versionOf(version);
 	if (expected === null && !createOnly) return json({ error: 'needs x-sync-version' }, { status: 428 });
 
-	const who = await clientOf(getClientAddress());
 	const size = typeof data === 'string' ? data.length : 0;
-	const busy = await limited([
-		{ limit: LIMITS.writes, who },
-		{ limit: LIMITS.roomWrites, who: room },
-		{ limit: LIMITS.bytes, who, amount: size }
-	]);
+	const busy = await limited([{ limit: LIMITS.writes, who: await clientOf(getClientAddress()) }]);
 	if (busy) return busy;
 
 	const moved = async () => json({ error: 'moved', row: await rowAt(room, id) }, { status: 412 });
@@ -54,10 +49,6 @@ export const PUT: RequestHandler = async ({ params, request, getClientAddress })
 		const rows = Number(usage.rows[0]?.n ?? 0);
 		if (rows >= MAX_ROWS) return json({ error: 'too many charts' }, { status: 413 });
 		if (Number(usage.rows[0]?.chars ?? 0) + size > MAX_ROOM_CHARS) return json({ error: 'this sync is full' }, { status: 413 });
-		if (rows === 0) {
-			const opening = await limited([{ limit: LIMITS.newRooms, who }]);
-			if (opening) return opening;
-		}
 		const at = Date.now();
 		const written = await db().execute({
 			sql: 'INSERT INTO sync_rows (room, id, size, updated_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (room, id) DO NOTHING',

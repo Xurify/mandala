@@ -1,24 +1,17 @@
 import type { Client, InStatement } from '@libsql/client';
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+const DAY = 24 * 60 * MINUTE;
 
 export type Limit = { name: string; max: number; per: number };
 
 /**
- * A device polls every 45 seconds and writes a chart two seconds after an edit, so a person with a few tabs
- * and devices stays far under the room limits. The address limits are wider: a phone network can put many
- * people behind one address. Each counts in fixed windows, kept in the database because serverless
- * instances share nothing else.
+ * Per address, wide because a phone network can put many people behind one. Counted in fixed windows kept in the
+ * database, since serverless instances share nothing else.
  */
 export const LIMITS = {
 	reads: { name: 'read', max: 600, per: MINUTE },
-	roomReads: { name: 'room-read', max: 120, per: MINUTE },
-	writes: { name: 'write', max: 600, per: MINUTE },
-	roomWrites: { name: 'room-write', max: 120, per: MINUTE },
-	bytes: { name: 'bytes', max: 200_000_000, per: HOUR },
-	newRooms: { name: 'new-room', max: 50, per: DAY }
+	writes: { name: 'write', max: 600, per: MINUTE }
 } satisfies Record<string, Limit>;
 
 export const LIMIT_SCHEMA = `CREATE TABLE IF NOT EXISTS sync_limits (

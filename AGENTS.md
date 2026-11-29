@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Mandala is a local-first goal chart (Mandala method): one goal in the center, eight pillars around it, eight actions per pillar. No accounts. Data stays in `localStorage`. The outside calls are optional. A person who turns AI on and connects their own provider (OpenRouter, Gemini, Claude or OpenAI) can have Bindu send its prompt there from the browser (`provider.ts`); nothing is sent without that consent, and Bindu as a whole can be turned off. A person who turns on sync keeps the same charts on each of their devices: charts are sealed on the device with a key only those devices hold, and the server (`/api/sync`, Turso) keeps a copy it cannot read (`docs/device-sync.md`). A published share is the one thing the server can read, and only the plan.
+Mandala is a local-first goal chart (Mandala method): one goal in the center, eight pillars around it, eight actions per pillar. Data stays in `localStorage`. The outside calls are optional. A person who turns AI on and connects their own provider (OpenRouter, Gemini, Claude or OpenAI) can have Bindu send its prompt there from the browser (`provider.ts`); nothing is sent without that consent, and Bindu as a whole can be turned off. A person who turns on sync keeps the same charts on each of their devices: charts are sealed on the device with a key only those devices hold, and the server (`/api/sync`, Turso) keeps a copy it cannot read (`docs/device-sync.md`). A published share is the one thing the server can read, and only the plan.
 
 **Before touching any UI, read [DESIGN.md](./DESIGN.md).** It is the source of truth for tokens, components, and copy. A new or restyled component also follows **Making a component** there: name the object it is in this app, give it one job, try several versions in the place it will sit, and let arrivals land while departures ease out.
 
@@ -45,19 +45,16 @@ src/
     helper.ts                 Bindu's rules: picks, insights, progress (pure, tested)
     helper.svelte.ts          Bindu's store `helper`: the page in view, picks, the write round trip, an agent's offer
     webmcp.ts                 tools an agent in the browser can call through WebMCP: read, propose to Bindu, tick (pure, tested)
-    ingest.ts                 time measured on a page by a browser extension, posted to the open tab and logged once by id (pure, tested)
     morph.ts                  view transitions for view, theme and accent changes
     theme.ts                  theme and accent: read, save, paint (attribute and browser bar), shared by the store and the error page
-    versions.ts               earlier versions of a chart kept in IndexedDB when sync replaces or outvotes it (rules pure, tested)
     contract.ts               where each saved field may travel (shared, yours, device), and every browser storage key
     sync/                     device sync and shares (docs/device-sync.md)
       key.ts                  the sync key, the room and seal derived from it, sealing a chart on the device (tested)
-      plan.ts                 per chart: take, send, or merge against what was last agreed on; deleted for good wins (pure, tested)
-      sync.ts                 one chart merged field by field: this device's edits on top of the server's copy (pure, tested)
+      plan.ts                 per chart: take, send, or keep the one changed last and a copy of the other; deleted for good wins (pure, tested)
       remote.ts               the sync API from the browser, and opening what it returns
       device.svelte.ts        DeviceSync: when a round runs, one tab at a time, the status the dialog shows
       publish.ts              published shares: publish, update, and stop a page with the secret the chart holds (`data.share`)
-    tools.ts                  shelves: video ids, rotation, opened, known (pure, tested)
+    tools.ts                  shelves: video ids, order, opened, site icons (pure, tested)
     calendar.ts               a month of days and what was finished on each, across every chart (pure, tested)
     board.ts                  the board's lists: lanes, order, moves, what Today deals first (pure, tested)
     timer.ts                  time on an action: the running timer, sessions, minutes per pillar (pure, tested)
@@ -77,12 +74,11 @@ src/
     WeeklyReflection, WeekStrip, MiniChart, CalendarView
     BoardView.svelte          the board: Open, To do, Doing, Done; drag, keyboard carry, card sheet
     Shelf, ShelfSheet, ToolFace the material behind a pillar, and how a link lands on it
-    ToolRow.svelte            one link on a shelf and its menu: know, comes round, move, remove (shelf and all shelves)
+    ToolRow.svelte            one link on a shelf and its menu: move, site icon, remove (shelf and all shelves)
     Shelves.svelte            every pillar's shelf at once: each row's menu, and Select links to move or remove several
     TimerSlip, TimerRing, LogTimeDialog  time on an action: the slip on the dock, its ring, time logged afterwards
     SyncDialog.svelte         turning sync on, joining from a QR code, a link or a saved key, turning it off here
     QrCode.svelte             a QR code drawn in tokens, dark on light in both themes
-    VersionsDialog.svelte     earlier versions of each chart, and going back to one
     SharedPagesDialog.svelte  every page published from a chart here, with its link, and Stop
     ChartSwitcher, PresetPicker, MethodGuide, Icon
     MenuTitle                 a page title that opens a menu: fits two lines, chevron always in view
@@ -98,7 +94,7 @@ scripts/generate-pwa-icons.ts rasterizes PNG icons, writes static/icon.svg and l
 - Pillar `k` owns hue `HUES[k]`. Anything that shows a pillar uses that hue, and nothing else does.
 - Anything arranged in a circle (ring, mark, icon) places pillar `k` at `PILLAR_ANGLES[k]`, so it matches the grid spatially.
 - All state goes through `chart` (`chart.svelte.ts`). Components call its methods (`chart.setText`, `chart.select`, `chart.say(message)` for toasts); they don't write to `localStorage` themselves. The store never writes over another tab: it merges what storage holds first (`reconcile` in `library.ts`) and follows `storage` events.
-- A link is a tool on a pillar's shelf (`data.tools.p{k}`), never an action. Actions hand tools out; `tools.ts` decides which one today.
+- A link is a tool on a pillar's shelf (`data.tools.p{k}`), never an action. Today lists a pillar's shelf under its actions, the one opened last first.
 - A board card is an action. Its list lives on its meta (`lane`, `rank`, `done`); move it with `chart.moveCard`, and let `board.ts` decide order. A routine never goes to Done.
 - Saved things have ids from `id.ts`: `chart_`, `action_`, `tool_`, `share_`, then a sortable UUIDv7. A new kind of saved thing gets its own prefix there. `meta`, day logs, and tools point at an action by its id (`ActionId`), never by its cell; `a{k}_{j}` is only a place on the grid. Convert with `idAt`, `slotOf`, `keyOf`, and `idOfKey` in `model.ts`. A cleared line gets a new id (`setByKey`), and a copy gets new ids for all (`withNewIds`). Tests name actions with `A.a0_0` from `fixtures.ts`.
 - Saved data has a place in the sync contract (`contract.ts`, `docs/sync.md`). A new field on a saved type fails `bun run check` until it is placed, and a new `localStorage` key fails `contract.test.ts` until `BROWSER_KEYS` lists it. Decide where it goes, and whether it is `plan` or `history`, in the same change. History is never `shared`: another person gets the plan, not your days. `forSharing` and `withoutHistory` read the contract, so they follow it.

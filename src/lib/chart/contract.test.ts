@@ -11,12 +11,12 @@ import { forSharing } from './share.ts';
 const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('the sync contract', () => {
-	const tool: Tool = { id: 't', url: 'https://youtu.be/x', title: 'X', kind: 'repeat', action: A.a0_0, known: true, opened: ['2026-10-01'] };
+	const tool: Tool = { id: 't', url: 'https://youtu.be/x', title: 'X', opened: ['2026-10-01'] };
 	const meta: ActionMeta = { kind: 'milestone', pinned: true, done: true, doneAt: '2026-10-01', note: 'Page 40', details: 'Ask Ana', lane: 'doing', rank: 0 };
 	const full = (): ChartData => ({
 		...slotted(emptyChart()),
 		meta: { [A.a0_0]: { ...meta } },
-		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], sessions: [{ id: 'session_01k7cdefghjkmnpqrstvwxyz01', action: A.a0_0, at: '07:00', minutes: 30, mode: 'passive', source: 'extension' }] } },
+		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], sessions: [{ action: A.a0_0, at: '07:00', minutes: 30, mode: 'passive' }] } },
 		weeks: { '2026-09-28': { note: 'A good week' } },
 		tools: { p0: [{ ...tool }] },
 		brief: { timeline: 'October' },

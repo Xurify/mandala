@@ -1,8 +1,7 @@
 import { briefLines } from './draft.ts';
 import { timeOf } from './id.ts';
-import { nearKnown, nextTool } from './tools.ts';
 import { formatMinutes, minutesByPillar, passiveMinutesByPillar } from './timer.ts';
-import { dateKeyOf, exportText, getByKey, hasContent, idAt, isOpenFocus, isRoutine, labelOfKey, pillarOfAction, weekStartKey, type ActionId, type ActionKind, type ActionMeta, type ChartData, type Ref, type ToolKind } from './model.ts';
+import { dateKeyOf, exportText, getByKey, hasContent, idAt, isOpenFocus, isRoutine, labelOfKey, pillarOfAction, weekStartKey, type ActionId, type ActionKind, type ActionMeta, type ChartData, type Ref } from './model.ts';
 
 /** Letters and digits in any script, so a reply in Japanese or Russian still compares to its chart. */
 export function norm(value: string): string {
@@ -45,7 +44,6 @@ export type HelperPick = {
 	text: string;
 	pillarIndex: number;
 	why: string;
-	tool?: { id: string; title: string; url: string; kind: ToolKind };
 };
 
 function actionKey(pillarIndex: number, actionIndex: number): string {
@@ -215,11 +213,8 @@ function whyFor(data: ChartData, candidate: Candidate, role: PickRole, history: 
 	return `Last done ${past.sinceTick === 1 ? 'yesterday' : `${past.sinceTick} days ago`}.`;
 }
 
-function toPick(data: ChartData, candidate: Candidate, role: PickRole, history: PickHistory, now: Date): HelperPick {
-	const pick: HelperPick = { id: candidate.id, text: candidate.text, pillarIndex: candidate.pillarIndex, why: whyFor(data, candidate, role, history) };
-	const tool = nextTool(data, candidate.id, now);
-	if (tool) pick.tool = { id: tool.id, title: tool.title, url: tool.url, kind: tool.kind };
-	return pick;
+function toPick(data: ChartData, candidate: Candidate, role: PickRole, history: PickHistory): HelperPick {
+	return { id: candidate.id, text: candidate.text, pillarIndex: candidate.pillarIndex, why: whyFor(data, candidate, role, history) };
 }
 
 export function daysAway(data: ChartData, now: Date = new Date()): number | null {
@@ -253,7 +248,7 @@ export function suggestToday(
 	const usedPillars = new Set<number>();
 	const take = (candidate: Candidate | undefined, role: PickRole) => {
 		if (!candidate || picks.length >= count || used.has(candidate.id)) return;
-		picks.push(toPick(data, candidate, role, history, now));
+		picks.push(toPick(data, candidate, role, history));
 		used.add(candidate.id);
 		usedPillars.add(candidate.pillarIndex);
 	};
@@ -289,7 +284,7 @@ export function suggestWeek(
 			if (picks.length >= count) break;
 			if (used.has(candidate.id) || usedPillars.has(candidate.pillarIndex)) continue;
 			if (picks.filter((pick) => pick.pillarIndex === candidate.pillarIndex).length > round) continue;
-			picks.push(toPick(data, candidate, candidate.pinned ? 'pinned' : 'best', history, now));
+			picks.push(toPick(data, candidate, candidate.pinned ? 'pinned' : 'best', history));
 			used.add(candidate.id);
 			usedPillars.add(candidate.pillarIndex);
 			added = true;
@@ -536,7 +531,7 @@ export function insightsFor(data: ChartData, now: Date = new Date()): HelperInsi
 		insights.push({ id: 'time', ref: `p${most}`, text: `Most of your time this week went to ${pillarName(data, most)}: ${formatMinutes(minutes[most]!)}.`, weight: 32 });
 	}
 
-	insights.push(...ownWords(data, now), ...followThrough(data, now), ...readyToRetire(data, now), ...sittingStill(data, now), ...knownByNow(data, now));
+	insights.push(...ownWords(data, now), ...followThrough(data, now), ...readyToRetire(data, now), ...sittingStill(data, now));
 
 	return insights.sort((a, b) => b.weight - a.weight);
 }
@@ -743,15 +738,6 @@ export function doorsFor(data: ChartData, now: Date = new Date()): HelperDoor[] 
 	if (hasActions) doors.push({ page: 'write', mode: 'review', label: 'Review my chart', detail: "Rewrite the lines you can't tick off" });
 	doors.push({ page: 'write', label: 'Fill chart using a prompt', detail: 'Start a chart, fill it, or ask' });
 	return doors.filter((door) => door.page === 'write' || door.page !== lead.page);
-}
-
-function knownByNow(data: ChartData, now: Date): HelperInsight[] {
-	return nearKnown(data, now).slice(0, 1).map(({ pillarIndex, tool, days }) => ({
-		id: 'tool',
-		ref: tool.id,
-		text: `You have opened ${quote(tool.title)} on ${days} of the last 14 days. Know it by now? ${pillarName(data, pillarIndex)}'s shelf has a button for that.`,
-		weight: 26
-	}));
 }
 
 export type WeekReview = {

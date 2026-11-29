@@ -155,7 +155,7 @@ export function hasHistory(data: ChartData): boolean {
 		if (meta.done || meta.doneAt || meta.lane !== undefined || meta.rank !== undefined) return true;
 	}
 	for (const shelf of Object.values(data.tools ?? {})) {
-		if (shelf.some((tool) => tool.known || (tool.opened?.length ?? 0) > 0)) return true;
+		if (shelf.some((tool) => (tool.opened?.length ?? 0) > 0)) return true;
 	}
 	return false;
 }

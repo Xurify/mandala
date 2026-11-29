@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Lane } from './board.ts';
 import { A, slotted } from './fixtures.ts';
 import type { HelperOffer } from './helper.ts';
-import { dateKeyOf, emptyChart, weekStartKey, type ActionId, type ActionMeta, type ChartData, type ToolKind } from './model.ts';
+import { dateKeyOf, emptyChart, weekStartKey, type ActionId, type ActionMeta, type ChartData } from './model.ts';
 import { agentTools, chartForAgent, kindsToChanges, linesToEdits, modelContext, registerAgentTools, type AgentTarget, type AgentTool, type LinkPatch } from './webmcp.ts';
 
 const now = new Date(2026, 9, 14, 9);
@@ -28,7 +28,7 @@ function sandbox(data = chartData(), binduOn = true) {
 		time: [] as ([ActionId, number] | [ActionId, number, string] | [ActionId, number, string | undefined, string])[],
 		timers: [] as ([ActionId, number | undefined] | [ActionId, number | undefined, string])[],
 		stopped: 0,
-		links: [] as [number, string, string, ToolKind][],
+		links: [] as [number, string, string][],
 		changed: [] as [number, string, LinkPatch][]
 	};
 	const target: AgentTarget = {
@@ -51,7 +51,7 @@ function sandbox(data = chartData(), binduOn = true) {
 			calls.stopped += 1;
 			delete data.timer;
 		},
-		addLink: (pillarIndex, url, title, kind) => calls.links.push([pillarIndex, url, title, kind]),
+		addLink: (pillarIndex, url, title) => calls.links.push([pillarIndex, url, title]),
 		updateLink: (pillarIndex, id, patch) => {
 			calls.changed.push([pillarIndex, id, patch]);
 			const key = `p${pillarIndex}`;
@@ -114,7 +114,7 @@ describe('agent tools', () => {
 		data.actions[1]![2] = '';
 		data.meta = { [A.a0_0]: { kind: 'routine' } };
 		data.days = { [today]: { focus: [A.a0_0, A.a1_2], checked: [A.a0_0] } };
-		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', kind: 'repeat' }] };
+		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills' }] };
 		data.timer = { action: A.a2_0, since: now.getTime() - 12 * 60_000, length: 25 };
 		type Read = {
 			pillars: { cell: string; shelf: unknown[]; actions: { cell: string; id: string; text: string; done?: boolean; kind?: string; lane?: string }[] }[];
@@ -249,7 +249,7 @@ describe('agent tools', () => {
 		expect(calls.time).toEqual([[A.a0_0, 25]]);
 
 		data.tools = {
-			p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', kind: 'repeat' }]
+			p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills' }]
 		};
 		expect(await run('log_time', { id: A.a1_0, minutes: 30, link: 'tool_missing' })).toBe('“tool_missing” is not a link on this chart\'s shelves.');
 		expect(await run('log_time', { id: A.a0_0, minutes: 30, link: 'tool_1' })).toBe('“Drills” is on Speed\'s shelf, not Easy runs.');
@@ -336,57 +336,43 @@ describe('agent tools', () => {
 
 	it("saves a link to a pillar's shelf once, and only a web link", async () => {
 		const { data, calls, run } = sandbox();
-		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', kind: 'repeat' }] };
+		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills' }] };
 		expect(await run('add_shelf_link', { pillar: 9, path: 'https://example.com' })).toMatch(/^Not saved. Pillar/);
 		expect(await run('add_shelf_link', { pillar: 1, path: 'javascript:alert(1)' })).toMatch(/^Not saved. Give an http/);
 		expect(await run('add_shelf_link', { pillar: 1, path: 'https://example.com/drills' })).toBe("That link is already on Speed's shelf.");
-		expect(await run('add_shelf_link', { pillar: 1, path: ' https://example.com/intervals ', title: ' Interval  guide ', kind: 'once' })).toBe("Saved to Speed's shelf.");
-		expect(await run('add_shelf_link', { pillar: 1, path: 'https://example.com/forever', kind: 'always' })).toMatch(/^Not saved. Kind must be/);
-		expect(await run('add_shelf_link', { pillar: 2, path: 'https://example.com/dictionary', kind: 'staple' })).toBe("Saved to Long run's shelf.");
+		expect(await run('add_shelf_link', { pillar: 1, path: ' https://example.com/intervals ', title: ' Interval  guide ' })).toBe("Saved to Speed's shelf.");
+		expect(await run('add_shelf_link', { pillar: 2, path: 'https://example.com/dictionary' })).toBe("Saved to Long run's shelf.");
 		expect(calls.links).toEqual([
-			[1, 'https://example.com/intervals', 'Interval guide', 'once'],
-			[2, 'https://example.com/dictionary', '', 'staple']
+			[1, 'https://example.com/intervals', 'Interval guide'],
+			[2, 'https://example.com/dictionary', '']
 		]);
 	});
 
-	it('reads each shelf: kind, known, who hands a link out, and what Today hands out', async () => {
+	it('reads each shelf: id, title, url, and the last day each link was opened', async () => {
 		const { data, run } = sandbox();
-		data.meta = { [A.a1_0]: { kind: 'routine' } };
 		data.tools = {
 			p1: [
-				{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', kind: 'repeat', opened: [today] },
-				{ id: 'tool_2', url: 'https://example.com/pace', title: 'Pace chart', kind: 'staple', action: A.a1_3 },
-				{ id: 'tool_3', url: 'https://example.com/old', title: 'Old plan', kind: 'once', known: true }
+				{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', opened: ['2026-10-01', today] },
+				{ id: 'tool_2', url: 'https://example.com/pace', title: 'Pace chart' }
 			],
-			p4: [{ id: 'tool_4', url: 'https://example.com/sleep', title: 'Sleep talk', kind: 'repeat' }]
+			p4: [{ id: 'tool_4', url: 'https://example.com/sleep', title: 'Sleep talk' }]
 		};
 		const shelves = JSON.parse(await run('read_shelves')) as { pillar: number; links: Record<string, unknown>[] }[];
 		expect(shelves.map((shelf) => shelf.pillar)).toEqual([1, 4]);
 		expect(shelves[0]!.links).toEqual([
-			{ id: 'tool_1', title: 'Drills', url: 'https://example.com/drills', kind: 'repeat', handedOutBy: 'any routine', upNextFor: A.a1_0, openedDaysOfLast14: 1 },
-			{ id: 'tool_2', title: 'Pace chart', url: 'https://example.com/pace', kind: 'staple', handedOutBy: A.a1_3, upNextFor: A.a1_3, openedDaysOfLast14: 0 },
-			{ id: 'tool_3', title: 'Old plan', url: 'https://example.com/old', kind: 'once', known: true, handedOutBy: 'any routine', openedDaysOfLast14: 0 }
+			{ id: 'tool_1', title: 'Drills', url: 'https://example.com/drills', lastOpened: today },
+			{ id: 'tool_2', title: 'Pace chart', url: 'https://example.com/pace' }
 		]);
-		expect(shelves[1]!.links[0]).toMatchObject({ handedOutBy: null });
 	});
 
-	it('changes how a link comes round, and refuses a known staple or an action from another pillar', async () => {
+	it('renames a link, and refuses an unknown id or an empty title', async () => {
 		const { data, calls, run } = sandbox();
-		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills', kind: 'repeat', known: true }] };
-		expect(await run('update_shelf_link', { id: 'tool_9', kind: 'staple' })).toMatch(/is not a link on this chart/);
-		expect(await run('update_shelf_link', { id: 'tool_1', kind: 'forever' })).toMatch(/^Not changed. Kind must be/);
-		expect(await run('update_shelf_link', { id: 'tool_1', kind: 'staple', known: true })).toMatch(/is a staple, which stays in rotation/);
-		expect(await run('update_shelf_link', { id: 'tool_1', action: A.a2_0 })).toMatch(/is not in Speed/);
-		expect(await run('update_shelf_link', { id: 'tool_1', known: true, action: 'any' })).toBe('“Drills” already comes round that way. Nothing changed.');
-		expect(calls.changed).toEqual([]);
-		expect(await run('update_shelf_link', { id: 'tool_1', known: false, action: A.a1_2 })).toBe(
-			"“Drills” on Speed's shelf is now a repeat link, handed out by “Speed session 3 on Monday”."
-		);
-		expect(await run('update_shelf_link', { id: 'tool_1', kind: 'staple', action: 'any' })).toBe("“Drills” on Speed's shelf is now a staple, handed out by any routine in its pillar.");
-		expect(calls.changed).toEqual([
-			[1, 'tool_1', { known: undefined, action: A.a1_2 }],
-			[1, 'tool_1', { kind: 'staple', action: undefined }]
-		]);
+		data.tools = { p1: [{ id: 'tool_1', url: 'https://example.com/drills', title: 'Drills' }] };
+		expect(await run('update_shelf_link', { id: 'tool_9', title: 'Hills' })).toMatch(/is not a link on this chart/);
+		expect(await run('update_shelf_link', { id: 'tool_1', title: '  ' })).toBe('Not changed. Give a title.');
+		expect(await run('update_shelf_link', { id: 'tool_1', title: 'Drills' })).toMatch(/Nothing changed/);
+		expect(await run('update_shelf_link', { id: 'tool_1', title: ' Hill  drills ' })).toBe("Renamed “Drills” to “Hill drills” on Speed's shelf.");
+		expect(calls.changed).toEqual([[1, 'tool_1', { title: 'Hill drills' }]]);
 	});
 });
 

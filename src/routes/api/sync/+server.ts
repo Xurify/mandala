@@ -16,10 +16,7 @@ export const GET: RequestHandler = async ({ request, url, getClientAddress }) =>
 	if (!room) return json({ error: 'missing room' }, { status: 400 });
 	const since = Number(url.searchParams.get('since') ?? '0');
 	if (!Number.isSafeInteger(since) || since < 0) return json({ error: 'bad since' }, { status: 400 });
-	const busy = await limited([
-		{ limit: LIMITS.reads, who: await clientOf(getClientAddress()) },
-		{ limit: LIMITS.roomReads, who: room }
-	]);
+	const busy = await limited([{ limit: LIMITS.reads, who: await clientOf(getClientAddress()) }]);
 	if (busy) return busy;
 	const result = await db().execute({
 		sql: 'SELECT id, data, updated_at FROM sync_rows WHERE room = ? AND updated_at > ? ORDER BY updated_at LIMIT ?',

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { chart } from '$lib/chart/chart.svelte';
 	import { HUES } from '$lib/chart/model';
-	import { shelfOf, toolDetail, upNext } from '$lib/chart/tools';
+	import { shelfOf, thumbnailOf } from '$lib/chart/tools';
 	import PickAll from './PickAll.svelte';
 	import PickMark from './PickMark.svelte';
 	import ToolFace from './ToolFace.svelte';
@@ -16,26 +16,22 @@
 	const planks = $derived(
 		chart.data.pillars.map((pillar, pillarIndex) => {
 			const tools = shelfOf(chart.data, pillarIndex);
-			const known = tools.filter((tool) => tool.known);
 			return {
 				pillarIndex,
 				name: pillar.trim() || `Pillar ${pillarIndex + 1}`,
 				named: pillar.trim() !== '',
-				tools: [...tools.filter((tool) => !tool.known), ...known],
-				known: known.length
+				tools
 			};
 		})
 	);
 	const stocked = $derived(planks.filter((plank) => plank.tools.length > 0));
 	const bare = $derived(planks.filter((plank) => plank.named && plank.tools.length === 0).map((plank) => plank.name));
 	const total = $derived(stocked.reduce((sum, plank) => sum + plank.tools.length, 0));
-	const known = $derived(stocked.reduce((sum, plank) => sum + plank.known, 0));
-	const next = $derived(chart.browsingShelves ? stocked.map((plank) => upNext(chart.data, plank.pillarIndex)) : []);
 
 	const description = $derived(
 		total === 0
 			? 'Nothing on a shelf yet.'
-			: `${total} ${total === 1 ? 'link' : 'links'} on ${stocked.length} ${stocked.length === 1 ? 'shelf' : 'shelves'}${known ? `, ${known} known by now` : ''}.`
+			: `${total} ${total === 1 ? 'link' : 'links'} on ${stocked.length} ${stocked.length === 1 ? 'shelf' : 'shelves'}.`
 	);
 
 	let selecting = $state(false);
@@ -171,14 +167,13 @@
 										onclick={(event) => toggle(tool.id, event.shiftKey)}
 									>
 										<PickMark {on} />
-										<ToolFace {tool} detail={toolDetail(chart.data, plank.pillarIndex, tool)} class="min-w-0 flex-1" />
+										<ToolFace {tool} class="min-w-0 flex-1" />
 									</button>
 								{:else}
 									<ToolRow
 										pillarIndex={plank.pillarIndex}
 										{tool}
-										nextFor={next[index]?.get(tool.id)}
-										onsettings={() => openShelf(plank.pillarIndex, tool.id)}
+										onsettings={thumbnailOf(tool.url) ? undefined : () => openShelf(plank.pillarIndex, tool.id)}
 										onempty={() => body?.querySelector<HTMLElement>('[data-tool-face]')?.focus()}
 									/>
 								{/if}

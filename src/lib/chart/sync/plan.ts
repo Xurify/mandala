@@ -1,6 +1,5 @@
 import { emptyChart, hasContent, type ChartData } from '../model.ts';
 import { newRecord, type ChartLibrary, type ChartRecord, type DeletedRecord } from '../library.ts';
-import { clashesOf, overlayLocalEdits, putWords, type Clash } from './sync.ts';
 
 /** One chart as it travels: live, or in recently deleted with `deletedAt`. */
 export type SyncedChart = { id: string; updatedAt: number; deletedAt?: number; data: ChartData };
@@ -8,27 +7,22 @@ export type SyncedChart = { id: string; updatedAt: number; deletedAt?: number; d
 /** A row on the server. `chart` is null once the chart was deleted for good, so no device brings it back. */
 export type RemoteRow = { id: string; at: number; chart: SyncedChart | null };
 
-/** What this device last agreed with the server on, per chart: the row's version and what it held. */
-export type Base = { at: number; chart: SyncedChart | null };
+/** What this device last agreed with the server on, per chart: the row's version and a fingerprint of what it held, null once deleted for good. */
+export type Base = { at: number; sum: string | null };
 
 export type Bases = Record<string, Base>;
 
 /** `expected` is the version this write may replace; null writes only where there is no row yet. */
 export type Push = { id: string; chart: SyncedChart | null; expected: number | null };
 
-/**
- * `clashes`: lines both sides rewrote, and `outvoted` the side whose words gave way. `lost`: this device's edits to a
- * chart deleted for good elsewhere.
- */
-export type ChartPlan = { next?: SyncedChart | null; push?: Push; base?: Base; clashes?: Clash[]; outvoted?: SyncedChart; lost?: SyncedChart };
+export type ChartPlan = { next?: SyncedChart | null; push?: Push; base?: Base; copy?: SyncedChart };
 
 export type Plan = {
 	library: ChartLibrary;
 	push: Push[];
 	bases: Bases;
 	changed: string[];
-	clashes: { id: string; clashes: Clash[]; outvoted: SyncedChart }[];
-	lost: SyncedChart[];
+	copies: SyncedChart[];
 };
 
 export function localChart(library: ChartLibrary, id: string): SyncedChart | null {
@@ -38,51 +32,56 @@ export function localChart(library: ChartLibrary, id: string): SyncedChart | nul
 	return gone ? { id, updatedAt: gone.updatedAt, deletedAt: gone.deletedAt, data: gone.data } : null;
 }
 
-function same(a: SyncedChart | null, b: SyncedChart | null): boolean {
-	if (!a || !b) return a === b;
-	return a.deletedAt === b.deletedAt && JSON.stringify(a.data) === JSON.stringify(b.data);
+/** cyrb53: a base keeps a fingerprint, not a second copy of every chart in localStorage. */
+export function sumOf(chart: SyncedChart | null): string | null {
+	if (!chart) return null;
+	const text = JSON.stringify([chart.deletedAt ?? null, chart.data]);
+	let h1 = 0xdeadbeef;
+	let h2 = 0x41c6ce57;
+	for (let index = 0; index < text.length; index++) {
+		const code = text.charCodeAt(index);
+		h1 = Math.imul(h1 ^ code, 2654435761);
+		h2 = Math.imul(h2 ^ code, 1597334677);
+	}
+	h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+	h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+function touchedAt(chart: SyncedChart): number {
+	return Math.max(chart.updatedAt, chart.deletedAt ?? 0);
+}
+
+function worthKeeping(chart: SyncedChart): boolean {
+	return chart.deletedAt === undefined && hasContent(chart.data);
 }
 
 /**
  * One chart. `row` is the server's, when it was read this round; without it the server still holds `base`.
- * Changed on one side, it goes to the other. Changed on both, this device's edits go on top of the server's
- * copy and the result goes both ways. Deleting for good wins over any edit.
+ * Changed on one side, it goes to the other. Changed on both, the side changed last wins, and the other is kept as a
+ * copy. Deleting for good wins over any edit.
  */
-export function planChart(local: SyncedChart | null, base: Base | undefined, row: RemoteRow | undefined): ChartPlan {
+export function planChart(id: string, local: SyncedChart | null, base: Base | undefined, row: RemoteRow | undefined): ChartPlan {
 	// Ids are never reused, so a chart deleted for good that shows up here again is a stale copy (another tab's).
-	if (base && base.chart === null && (!row || row.at === base.at)) return local ? { next: null } : {};
+	if (base && base.sum === null && (!row || row.at === base.at)) return local ? { next: null } : {};
 	const remoteChanged = row !== undefined && row.at !== base?.at;
-	const localChanged = base ? !same(local, base.chart) : local !== null;
+	const localChanged = base ? sumOf(local) !== base.sum : local !== null;
 	if (!remoteChanged) {
-		if (!localChanged || !local && !base?.chart) return {};
+		if (!localChanged || (!local && !base)) return {};
 		if (local && !base && !local.deletedAt && !hasContent(local.data)) return {};
-		return { push: { id: (local ?? base!.chart)!.id, chart: local, expected: base?.at ?? null } };
+		return { push: { id, chart: local, expected: base?.at ?? null } };
 	}
 	const remote = row!;
-	const seen: Base = { at: remote.at, chart: remote.chart };
-	if (!localChanged || !remote.chart) {
-		if (same(local, remote.chart)) return { base: seen };
-		return localChanged && local && !remote.chart ? { next: null, base: seen, lost: local } : { next: remote.chart, base: seen };
-	}
-	if (!local) return { base: seen, push: { id: remote.id, chart: null, expected: remote.at } };
-	const merged = mergeCharts(base?.chart ?? remote.chart, local, remote.chart);
-	// A line rewritten on both sides keeps the words of the side edited last, whichever device syncs second.
-	const theirsNewer = remote.chart.updatedAt > local.updatedAt;
-	const clashes = (base?.chart ? clashesOf(base.chart.data, local.data, remote.chart.data) : []).map((clash) => ({ ...clash, kept: theirsNewer ? ('theirs' as const) : ('mine' as const) }));
-	if (theirsNewer) for (const clash of clashes) putWords(merged.data, clash.ref, clash.theirs);
-	const report = clashes.length > 0 ? { clashes, outvoted: theirsNewer ? local : remote.chart } : {};
-	if (same(merged, remote.chart)) return { next: remote.chart, base: seen, ...report };
-	return { next: merged, base: seen, push: { id: merged.id, chart: merged, expected: remote.at }, ...report };
-}
-
-function mergeCharts(base: SyncedChart, local: SyncedChart, remote: SyncedChart): SyncedChart {
-	const deletedAt = local.deletedAt !== base.deletedAt ? local.deletedAt : remote.deletedAt;
-	return {
-		id: remote.id,
-		updatedAt: Math.max(local.updatedAt, remote.updatedAt),
-		...(deletedAt === undefined ? {} : { deletedAt }),
-		data: overlayLocalEdits(base.data, local.data, remote.data)
-	};
+	const seen: Base = { at: remote.at, sum: sumOf(remote.chart) };
+	if (sumOf(local) === seen.sum) return { base: seen };
+	if (!localChanged) return { next: remote.chart, base: seen };
+	if (!local) return { base: seen, push: { id, chart: null, expected: remote.at } };
+	if (!remote.chart) return { next: null, base: seen, ...(worthKeeping(local) ? { copy: local } : {}) };
+	const remoteWins = touchedAt(remote.chart) > touchedAt(local);
+	const loser = remoteWins ? local : remote.chart;
+	const copy = worthKeeping(loser) ? { copy: loser } : {};
+	if (remoteWins) return { next: remote.chart, base: seen, ...copy };
+	return { base: seen, push: { id, chart: local, expected: remote.at }, ...copy };
 }
 
 export function planSync(library: ChartLibrary, bases: Bases, rows: readonly RemoteRow[]): Plan {
@@ -91,17 +90,15 @@ export function planSync(library: ChartLibrary, bases: Bases, rows: readonly Rem
 	const nextBases: Bases = { ...bases };
 	const changes = new Map<string, SyncedChart | null>();
 	const push: Push[] = [];
-	const clashes: Plan['clashes'] = [];
-	const lost: SyncedChart[] = [];
+	const copies: SyncedChart[] = [];
 	for (const id of ids) {
-		const plan = planChart(localChart(library, id), bases[id], byId.get(id));
+		const plan = planChart(id, localChart(library, id), bases[id], byId.get(id));
 		if (plan.base) nextBases[id] = plan.base;
 		if (plan.next !== undefined) changes.set(id, plan.next);
 		if (plan.push) push.push(plan.push);
-		if (plan.clashes && plan.outvoted) clashes.push({ id, clashes: plan.clashes, outvoted: plan.outvoted });
-		if (plan.lost) lost.push(plan.lost);
+		if (plan.copy) copies.push(plan.copy);
 	}
-	return { library: withCharts(library, changes), push, bases: nextBases, changed: [...changes.keys()], clashes, lost };
+	return { library: withCharts(library, changes), push, bases: nextBases, changed: [...changes.keys()], copies };
 }
 
 /** Puts each chart where it now belongs: live, recently deleted, or nowhere. The open chart stays this device's choice. */

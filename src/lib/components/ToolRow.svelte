@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { chart } from '$lib/chart/chart.svelte';
-	import { HUES, TOOL_KINDS, type Tool } from '$lib/chart/model';
+	import { HUES, type Tool } from '$lib/chart/model';
 	import { isApplePlatform } from '$lib/chart/shortcuts';
-	import { sameLink, shelfOf, toolDetail } from '$lib/chart/tools';
+	import { sameLink, shelfOf } from '$lib/chart/tools';
 	import { tick } from 'svelte';
 	import ToolFace from './ToolFace.svelte';
 	import Eyebrow from './ui/Eyebrow.svelte';
@@ -15,26 +15,18 @@
 	interface Props {
 		pillarIndex: number;
 		tool: Tool;
-		/** The action Today hands this out for, when it is up next. */
-		nextFor?: number;
 		settingsOpen?: boolean;
-		settingsLabel?: string;
-		onsettings: () => void;
+		onsettings?: () => void;
 		/** Where focus goes when the row leaves and no row is left beside it. */
 		onempty?: () => void;
 	}
 
-	let { pillarIndex, tool, nextFor, settingsOpen = false, settingsLabel = 'Who hands it out', onsettings, onempty }: Props = $props();
+	let { pillarIndex, tool, settingsOpen = false, onsettings, onempty }: Props = $props();
 
 	let root = $state<HTMLElement | null>(null);
 	let open = $state(false);
 	let page = $state<'main' | 'move'>('main');
 
-	const kinds = [
-		{ value: 'repeat', label: 'Repeat', detail: 'until known' },
-		{ value: 'once', label: 'Once', detail: 'then put away' },
-		{ value: 'staple', label: 'Staple', detail: 'for good' }
-	] as const;
 	const removeKey = typeof navigator !== 'undefined' && isApplePlatform(navigator.userAgent) ? '⌫' : 'Del';
 	const others = $derived(
 		chart.data.pillars.flatMap((pillar, index) =>
@@ -54,17 +46,6 @@
 
 	function remove(): void {
 		void leave(() => chart.removeTools([{ pillarIndex, id: tool.id }]));
-	}
-
-	function setKnown(value: boolean): void {
-		void leave(() => chart.updateTool(pillarIndex, tool.id, { known: value || undefined }));
-	}
-
-	function setKind(value: string): void {
-		const kind = TOOL_KINDS.find((each) => each === value) ?? 'repeat';
-		if (kind === tool.kind) return;
-		if (kind === 'staple' && tool.known) void leave(() => chart.updateTool(pillarIndex, tool.id, { kind }));
-		else chart.updateTool(pillarIndex, tool.id, { kind });
 	}
 
 	function move(to: number): void {
@@ -94,12 +75,11 @@
 		rel="noopener noreferrer"
 		data-tool-face
 		class="flex min-w-0 flex-1 items-center rounded-[12px] px-1.5 py-1 text-text no-underline hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
-		title={nextFor === undefined ? undefined : `Today hands this out for action ${nextFor + 1}`}
 		aria-keyshortcuts="Delete"
 		onclick={() => chart.openTool(pillarIndex, tool.id)}
 		{onkeydown}
 	>
-		<ToolFace {tool} detail={toolDetail(chart.data, pillarIndex, tool)} tag={nextFor === undefined ? undefined : 'Up next'} class="min-w-0 flex-1" />
+		<ToolFace {tool} class="min-w-0 flex-1" />
 	</a>
 	<Menu
 		label={tool.title}
@@ -129,22 +109,10 @@
 				</MenuItem>
 			{/each}
 		{:else}
-			{#if tool.kind !== 'staple'}
-				<MenuItem icon={tool.known ? 'undo' : 'check'} onclick={() => setKnown(!tool.known)}>{tool.known ? 'Back in rotation' : 'Know this'}</MenuItem>
-				<MenuDivider />
-			{/if}
-			<Eyebrow class="px-3 pt-1.5 pb-1">Comes round</Eyebrow>
-			{#each kinds as kind (kind.value)}
-				<MenuItem checked={tool.kind === kind.value} onclick={() => setKind(kind.value)}>
-					<span class="flex min-w-0 items-baseline gap-2">
-						{kind.label}
-						<span class="truncate text-[0.8rem] font-normal text-muted">{kind.detail}</span>
-					</span>
-				</MenuItem>
-			{/each}
-			<MenuDivider />
 			<MenuItem icon="arrow-right" onclick={(event) => turn(event, 'move')}>Move to another shelf</MenuItem>
-			<MenuItem icon="edit" onclick={onsettings}>{settingsLabel}</MenuItem>
+			{#if onsettings}
+				<MenuItem icon="image" onclick={onsettings}>Site icon</MenuItem>
+			{/if}
 			<MenuDivider />
 			<MenuItem icon="trash" tone="danger" shortcut={removeKey} onclick={remove}>Remove</MenuItem>
 		{/if}
