@@ -113,13 +113,6 @@ export function passiveMinutesByPillar(data: ChartData, now: Date = new Date(), 
 	return out;
 }
 
-/** Every session id on the chart, so one that arrives again is known. */
-export function sessionIds(data: ChartData): Set<string> {
-	const ids = new Set<string>();
-	for (const log of Object.values(data.days ?? {})) for (const session of log.sessions ?? []) if (session.id) ids.add(session.id);
-	return ids;
-}
-
 export function formatMinutes(minutes: number): string {
 	if (minutes < 60) return `${minutes} min`;
 	const hours = Math.floor(minutes / 60);

@@ -50,14 +50,9 @@ export type DayLog = {
 	wrote?: ActionId[];
 };
 
-/** Where a session came from, when not from this app's own timer or Log time. */
-export type SessionSource = 'extension';
-
 export type SessionMode = 'active' | 'passive';
 
 export type Session = {
-	/** Set on sessions that arrive from outside, so the same one is never logged twice. */
-	id?: Id<'session'>;
 	action: ActionId;
 	/** Local start, "HH:MM". */
 	at: string;
@@ -65,7 +60,6 @@ export type Session = {
 	minutes: number;
 	/** Left out for active: the person was at it. `passive` is a page playing in the background. */
 	mode?: SessionMode;
-	source?: SessionSource;
 	link?: string;
 };
 

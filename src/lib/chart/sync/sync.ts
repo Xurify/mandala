@@ -156,7 +156,7 @@ function overlayFields<T extends object>(base: T | undefined, edited: T, target:
 }
 
 function sessionKey(session: Session): string {
-	return session.id ?? JSON.stringify([session.action, session.at, session.minutes, session.mode ?? null]);
+	return JSON.stringify([session.action, session.at, session.minutes, session.mode ?? null]);
 }
 
 function overlayList<T>(base: readonly T[], edited: readonly T[], target: readonly T[], key: (item: T) => string): T[] {

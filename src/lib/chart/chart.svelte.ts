@@ -89,7 +89,6 @@ import { overlayLocalEdits, putWords, type Clash } from "./sync/sync.ts";
 import { DeviceSync } from "./sync/device.svelte.ts";
 import { localChart, withCharts, type SyncedChart } from "./sync/plan.ts";
 import { keepVersion, type Version } from "./versions.ts";
-import { ingest as ingestSessions, ingestWords, type IngestRequest, type IngestResult } from "./ingest.ts";
 import {
   addSession,
   BREAK_MINUTES,
@@ -1184,17 +1183,6 @@ export class ChartStore {
     for (const session of removed.sessions) addSession(this.data, removed.dateKey, session);
     this.data = { ...this.data };
     this.save();
-  }
-
-  /** Time measured on a page by a browser extension. Each session is logged once, by its id. */
-  ingest(request: IngestRequest): IngestResult {
-    const { changed, logged, result } = ingestSessions(this.data, request);
-    if (changed) {
-      this.data = { ...this.data };
-      this.save();
-      this.say(ingestWords(this.data, logged));
-    }
-    return result;
   }
 
   setPassiveWeight(weight: number): void {

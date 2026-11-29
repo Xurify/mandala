@@ -16,7 +16,7 @@ describe('the sync contract', () => {
 	const full = (): ChartData => ({
 		...slotted(emptyChart()),
 		meta: { [A.a0_0]: { ...meta } },
-		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], sessions: [{ id: 'session_01k7cdefghjkmnpqrstvwxyz01', action: A.a0_0, at: '07:00', minutes: 30, mode: 'passive', source: 'extension' }] } },
+		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], sessions: [{ action: A.a0_0, at: '07:00', minutes: 30, mode: 'passive' }] } },
 		weeks: { '2026-09-28': { note: 'A good week' } },
 		tools: { p0: [{ ...tool }] },
 		brief: { timeline: 'October' },

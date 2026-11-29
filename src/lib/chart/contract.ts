@@ -89,12 +89,10 @@ export const DAY_LOG: Record<keyof DayLog, Reach> = {
 };
 
 export const SESSION: Record<keyof Session, Reach> = {
-	id: 'yours',
 	action: 'yours',
 	at: 'yours',
 	minutes: 'yours',
 	mode: 'yours',
-	source: 'yours',
 	link: 'yours'
 };
 

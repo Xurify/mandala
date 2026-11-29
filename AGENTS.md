@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Mandala is a local-first goal chart (Mandala method): one goal in the center, eight pillars around it, eight actions per pillar. No accounts. Data stays in `localStorage`. The outside calls are optional. A person who turns AI on and connects their own provider (OpenRouter, Gemini, Claude or OpenAI) can have Bindu send its prompt there from the browser (`provider.ts`); nothing is sent without that consent, and Bindu as a whole can be turned off. A person who turns on sync keeps the same charts on each of their devices: charts are sealed on the device with a key only those devices hold, and the server (`/api/sync`, Turso) keeps a copy it cannot read (`docs/device-sync.md`). A published share is the one thing the server can read, and only the plan.
+Mandala is a local-first goal chart (Mandala method): one goal in the center, eight pillars around it, eight actions per pillar. Data stays in `localStorage`. The outside calls are optional. A person who turns AI on and connects their own provider (OpenRouter, Gemini, Claude or OpenAI) can have Bindu send its prompt there from the browser (`provider.ts`); nothing is sent without that consent, and Bindu as a whole can be turned off. A person who turns on sync keeps the same charts on each of their devices: charts are sealed on the device with a key only those devices hold, and the server (`/api/sync`, Turso) keeps a copy it cannot read (`docs/device-sync.md`). A published share is the one thing the server can read, and only the plan.
 
 **Before touching any UI, read [DESIGN.md](./DESIGN.md).** It is the source of truth for tokens, components, and copy. A new or restyled component also follows **Making a component** there: name the object it is in this app, give it one job, try several versions in the place it will sit, and let arrivals land while departures ease out.
 
@@ -45,7 +45,6 @@ src/
     helper.ts                 Bindu's rules: picks, insights, progress (pure, tested)
     helper.svelte.ts          Bindu's store `helper`: the page in view, picks, the write round trip, an agent's offer
     webmcp.ts                 tools an agent in the browser can call through WebMCP: read, propose to Bindu, tick (pure, tested)
-    ingest.ts                 time measured on a page by a browser extension, posted to the open tab and logged once by id (pure, tested)
     morph.ts                  view transitions for view, theme and accent changes
     theme.ts                  theme and accent: read, save, paint (attribute and browser bar), shared by the store and the error page
     versions.ts               earlier versions of a chart kept in IndexedDB when sync replaces or outvotes it (rules pure, tested)
