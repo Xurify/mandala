@@ -1,10 +1,10 @@
 import type { ChartLibrary } from '../library.ts';
 import { newSyncKey, normalizeSyncKey, syncSecrets, type SyncSecrets } from './key.ts';
-import { localChart, planChart, planSync, withCharts, type Bases, type Plan, type Push, type RemoteRow } from './plan.ts';
+import { localChart, planChart, planSync, sumOf, withCharts, type Bases, type Push, type RemoteRow, type SyncedChart } from './plan.ts';
 import { listRows, putRow, seal, SyncError, unseal, type SyncFailure } from './remote.ts';
 
 export const SYNC_KEY = 'mandala-sync-key';
-export const SYNC_STATE = 'mandala-sync-v1';
+export const SYNC_STATE = 'mandala-sync-v2';
 
 const LOCK = 'mandala-sync';
 /** Server instances keep their own clocks, so a row can land a little behind one already read. */
@@ -22,8 +22,7 @@ export interface SyncHost {
 	library(): ChartLibrary;
 	/** Charts that came from another device. `from` is the library they were planned against. */
 	adopt(next: ChartLibrary, from: ChartLibrary, changed: readonly string[]): void;
-	/** Lines both devices rewrote, where this device's words were kept, and charts with edits here deleted for good elsewhere. */
-	clashed(clashes: Plan['clashes'], lost: Plan['lost']): void;
+	copied(copies: readonly SyncedChart[]): void;
 }
 
 /**
@@ -167,8 +166,7 @@ export class DeviceSync {
 		const from = this.#host.library();
 		const plan = planSync(from, state.bases, rows);
 		if (plan.changed.length > 0) this.#host.adopt(plan.library, from, plan.changed);
-		// After adopting, so its slip with Undo is the one left showing.
-		if (plan.clashes.length > 0 || plan.lost.length > 0) this.#host.clashed(plan.clashes, plan.lost);
+		if (plan.copies.length > 0) this.#host.copied(plan.copies);
 		state.bases = plan.bases;
 		// A row this version cannot read is asked for again next time, in case an update can.
 		state.cursor = Math.min(cursor, unread - 1);
@@ -176,7 +174,7 @@ export class DeviceSync {
 		for (const push of plan.push) await this.#send(push, state, secrets, key);
 	}
 
-	/** One chart up. When another device wrote first, its copy comes down, this device's edits go on top, and it tries again. */
+	/** One chart up. When another device wrote first, the chart is planned again against its row. */
 	async #send(first: Push, state: State, secrets: SyncSecrets, key: string): Promise<void> {
 		let push: Push | undefined = first;
 		for (let attempt = 0; push && attempt < TRIES; attempt++) {
@@ -184,7 +182,7 @@ export class DeviceSync {
 			const data = push.chart ? await seal(secrets.seal, push.chart) : null;
 			const written = await putRow(secrets.room, push.id, data, push.expected);
 			if (written.ok) {
-				state.bases[push.id] = { at: written.at, chart: push.chart };
+				state.bases[push.id] = { at: written.at, sum: sumOf(push.chart) };
 				writeState(state);
 				return;
 			}
@@ -195,12 +193,10 @@ export class DeviceSync {
 			const row = await unseal(secrets.seal, written.row);
 			if (!row) return;
 			const from = this.#host.library();
-			const plan = planChart(localChart(from, push.id), state.bases[push.id], row);
+			const plan = planChart(push.id, localChart(from, push.id), state.bases[push.id], row);
 			if (plan.base) state.bases[push.id] = plan.base;
 			if (plan.next !== undefined) this.#host.adopt(withCharts(from, new Map([[push.id, plan.next]])), from, [push.id]);
-			if (plan.clashes || plan.lost) {
-				this.#host.clashed(plan.clashes && plan.outvoted ? [{ id: push.id, clashes: plan.clashes, outvoted: plan.outvoted }] : [], plan.lost ? [plan.lost] : []);
-			}
+			if (plan.copy) this.#host.copied([plan.copy]);
 			writeState(state);
 			push = plan.push;
 		}

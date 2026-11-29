@@ -47,12 +47,10 @@ src/
     webmcp.ts                 tools an agent in the browser can call through WebMCP: read, propose to Bindu, tick (pure, tested)
     morph.ts                  view transitions for view, theme and accent changes
     theme.ts                  theme and accent: read, save, paint (attribute and browser bar), shared by the store and the error page
-    versions.ts               earlier versions of a chart kept in IndexedDB when sync replaces or outvotes it (rules pure, tested)
     contract.ts               where each saved field may travel (shared, yours, device), and every browser storage key
     sync/                     device sync and shares (docs/device-sync.md)
       key.ts                  the sync key, the room and seal derived from it, sealing a chart on the device (tested)
-      plan.ts                 per chart: take, send, or merge against what was last agreed on; deleted for good wins (pure, tested)
-      sync.ts                 one chart merged field by field: this device's edits on top of the server's copy (pure, tested)
+      plan.ts                 per chart: take, send, or keep the one changed last and a copy of the other; deleted for good wins (pure, tested)
       remote.ts               the sync API from the browser, and opening what it returns
       device.svelte.ts        DeviceSync: when a round runs, one tab at a time, the status the dialog shows
       publish.ts              published shares: publish, update, and stop a page with the secret the chart holds (`data.share`)
@@ -76,12 +74,11 @@ src/
     WeeklyReflection, WeekStrip, MiniChart, CalendarView
     BoardView.svelte          the board: Open, To do, Doing, Done; drag, keyboard carry, card sheet
     Shelf, ShelfSheet, ToolFace the material behind a pillar, and how a link lands on it
-    ToolRow.svelte            one link on a shelf and its menu: know, comes round, move, remove (shelf and all shelves)
+    ToolRow.svelte            one link on a shelf and its menu: move, site icon, remove (shelf and all shelves)
     Shelves.svelte            every pillar's shelf at once: each row's menu, and Select links to move or remove several
     TimerSlip, TimerRing, LogTimeDialog  time on an action: the slip on the dock, its ring, time logged afterwards
     SyncDialog.svelte         turning sync on, joining from a QR code, a link or a saved key, turning it off here
     QrCode.svelte             a QR code drawn in tokens, dark on light in both themes
-    VersionsDialog.svelte     earlier versions of each chart, and going back to one
     SharedPagesDialog.svelte  every page published from a chart here, with its link, and Stop
     ChartSwitcher, PresetPicker, MethodGuide, Icon
     MenuTitle                 a page title that opens a menu: fits two lines, chevron always in view

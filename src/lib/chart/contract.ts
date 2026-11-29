@@ -166,7 +166,7 @@ export const BROWSER_KEYS: Record<string, string> = {
 	'mandala-library-v1': 'Every chart, the open one, and the trash. Cloud sync carries the charts, not the open one',
 	'mandala-held': 'Charts this version could not read, set aside before the library was written back',
 	'mandala-sync-key': 'The sync key: it finds this person\'s charts on the server and seals them. Never leaves the device but by the person\'s hand',
-	'mandala-sync-v1': 'Device sync: how far it has read, and each chart as it last agreed with the server',
+	'mandala-sync-v2': 'Device sync: how far it has read, and a fingerprint of each chart as it last agreed with the server',
 	'mandala-share-state-v1': 'Where an earlier build kept which charts were published from here. Read once, moved onto each chart as `share`, and removed',
 	'mandala-share-secrets-v1': 'Where an earlier build kept the secret for each published page. Read once with the state above, and removed',
 	mandala_reflect: 'The day and hour the weekly reflection is offered',
