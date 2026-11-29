@@ -367,7 +367,7 @@ describe('hasHistory', () => {
 		data.meta = { [A.a0_0]: { kind: 'routine', done: true } };
 		expect(hasHistory(data)).toBe(true);
 		data.meta = { [A.a0_0]: { kind: 'routine' } };
-		data.tools = { p0: [{ id: 'tool_1', url: 'https://example.com', title: 'Example', kind: 'repeat', known: true }] };
+		data.tools = { p0: [{ id: 'tool_1', url: 'https://example.com', title: 'Example', opened: ['2026-10-17'] }] };
 		expect(hasHistory(data)).toBe(true);
 	});
 });

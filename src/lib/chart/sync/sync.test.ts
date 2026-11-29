@@ -224,21 +224,21 @@ describe('overlayLocalEdits, field by field', () => {
 	});
 
 	it('merges a shelf by link: added here, renamed there, opened on both', () => {
-		const tool = { id: 'tool_a', url: 'https://example.com/a', title: 'A', kind: 'repeat' as const, opened: ['2026-10-01'] };
+		const tool = { id: 'tool_a', url: 'https://example.com/a', title: 'A' as const, opened: ['2026-10-01'] };
 		const base = chartWith('Goal');
 		base.tools = { p0: [tool] };
 		const edited = structuredClone(base);
-		edited.tools!.p0 = [{ ...tool, opened: ['2026-10-01', '2026-10-20'] }, { id: 'tool_b', url: 'https://example.com/b', title: 'B', kind: 'once' }];
+		edited.tools!.p0 = [{ ...tool, opened: ['2026-10-01', '2026-10-20'] }, { id: 'tool_b', url: 'https://example.com/b', title: 'B' }];
 		const server = structuredClone(base);
 		server.tools!.p0 = [{ ...tool, title: 'Renamed', opened: ['2026-10-01', '2026-10-21'] }];
 		expect(overlayLocalEdits(base, edited, server).tools?.p0).toEqual([
 			{ ...tool, title: 'Renamed', opened: ['2026-10-01', '2026-10-20', '2026-10-21'] },
-			{ id: 'tool_b', url: 'https://example.com/b', title: 'B', kind: 'once' }
+			{ id: 'tool_b', url: 'https://example.com/b', title: 'B' }
 		]);
 	});
 
 	it('moves a link to another shelf', () => {
-		const tool = { id: 'tool_a', url: 'https://example.com/a', title: 'A', kind: 'repeat' as const };
+		const tool = { id: 'tool_a', url: 'https://example.com/a', title: 'A' as const };
 		const base = chartWith('Goal');
 		base.tools = { p0: [tool] };
 		const edited = structuredClone(base);

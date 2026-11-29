@@ -113,9 +113,6 @@ export const TOOL: Record<keyof Tool, Reach> = {
 	id: 'shared',
 	url: 'shared',
 	title: 'shared',
-	kind: 'shared',
-	action: 'shared',
-	known: 'yours',
 	opened: 'yours'
 };
 
@@ -123,9 +120,6 @@ export const TOOL_PART: Record<keyof Tool, Part> = {
 	id: 'plan',
 	url: 'plan',
 	title: 'plan',
-	kind: 'plan',
-	action: 'plan',
-	known: 'history',
 	opened: 'history'
 };
 

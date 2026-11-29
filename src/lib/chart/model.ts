@@ -108,18 +108,10 @@ export function parseBrief(value: unknown): ChartBrief | undefined {
 	return Object.keys(brief).length > 0 ? brief : undefined;
 }
 
-export type ToolKind = 'once' | 'repeat' | 'staple';
-export const TOOL_KINDS: readonly ToolKind[] = ['repeat', 'once', 'staple'];
-
 export type Tool = {
 	id: string;
 	url: string;
 	title: string;
-	/** `once` retires itself the first time it is opened. `repeat` stays in rotation until it is known. `staple` is never known. */
-	kind: ToolKind;
-	/** Without one, or while its action is cleared, any routine in the pillar may hand it out. */
-	action?: ActionId;
-	known?: boolean;
 	/** Oldest first. */
 	opened?: string[];
 };
@@ -184,11 +176,8 @@ export function parseTools(value: unknown): Record<string, Tool[]> | undefined {
 			const tool: Tool = {
 				id: record.id,
 				url: record.url.trim(),
-				title: typeof record.title === 'string' ? record.title.trim().slice(0, TEXT_MAX * 2) : '',
-				kind: TOOL_KINDS.find((kind) => kind === record.kind) ?? 'repeat'
+				title: typeof record.title === 'string' ? record.title.trim().slice(0, TEXT_MAX * 2) : ''
 			};
-			if (isId('action', record.action)) tool.action = record.action;
-			if (record.known === true && tool.kind !== 'staple') tool.known = true;
 			if (Array.isArray(record.opened)) tool.opened = record.opened.filter((day): day is string => typeof day === 'string').slice(-60);
 			return [tool];
 		});
@@ -268,7 +257,6 @@ export function idOfKey(data: ChartData, key: string): ActionId | null {
 
 function pointedAt(data: ChartData, id: ActionId): boolean {
 	if (data.meta?.[id]) return true;
-	if (Object.values(data.tools ?? {}).some((list) => list.some((tool) => tool.action === id))) return true;
 	return Object.values(data.days ?? {}).some(
 		(log) =>
 			log.focus.includes(id) ||
@@ -384,9 +372,6 @@ export function withNewIds(data: ChartData): ChartData {
 						}
 					])
 				)
-			: undefined,
-		tools: copy.tools
-			? Object.fromEntries(Object.entries(copy.tools).map(([key, list]) => [key, list.map((tool) => (tool.action ? { ...tool, action: swap(tool.action) } : tool))]))
 			: undefined,
 		timer: copy.timer?.action ? { ...copy.timer, action: swap(copy.timer.action) } : copy.timer
 	};

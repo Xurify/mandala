@@ -176,9 +176,9 @@ function shelves(data: ChartData, now: Date): NonNullable<ChartData['tools']> {
 			date.setDate(now.getDate() - index);
 			return dateKeyOf(date);
 		}).reverse();
-	const tool = (id: string, url: string, title: string, extra: Partial<Tool> = {}): Tool => ({ id, url, title, kind: 'repeat', ...extra });
+	const tool = (id: string, url: string, title: string, extra: Partial<Tool> = {}): Tool => ({ id, url, title, ...extra });
 	return {
-		p0: [tool('t-conv', 'https://youtu.be/6mCmru24BOI', 'Jak začít a udržet konverzaci s kýmkoliv', { kind: 'once', action: idAt(data, 0, 1) })],
+		p0: [tool('t-conv', 'https://youtu.be/6mCmru24BOI', 'Jak začít a udržet konverzaci s kýmkoliv')],
 		p1: [
 			tool('t-easy', 'https://youtu.be/SZaaZpKLTFE', "you'll understand this video WITHOUT subtitles! 💯🇷🇺 | Super Easy Russian", { opened: days(3) }),
 			tool('t-talk', 'https://youtu.be/wzMrFFcC1BU', "Let's Talk IN RUSSIAN! Easy Russian Listening Practice about new hobbies and life updates"),
@@ -189,12 +189,12 @@ function shelves(data: ChartData, now: Date): NonNullable<ChartData['tools']> {
 		p2: [
 			tool('t-car', 'https://www.youtube.com/shorts/GKoQRaUraTo', 'Car Vocabulary in Slovak 🚗🤔', { opened: days(6) }),
 			tool('t-room', 'https://www.youtube.com/shorts/3KCVOyS6UPc', 'The Living Room in Slovak 🛋️😀'),
-			tool('t-eat', 'https://youtu.be/MCX0Px4izek', '"Кушать" или "есть"? Difference explained', { kind: 'once' }),
-			tool('t-test', 'https://youtu.be/1FWYOawIJNA', 'Are you really A2 level? Take this vocabulary test', { kind: 'once', known: true, opened: days(1) })
+			tool('t-eat', 'https://youtu.be/MCX0Px4izek', '"Кушать" или "есть"? Difference explained'),
+			tool('t-test', 'https://youtu.be/1FWYOawIJNA', 'Are you really A2 level? Take this vocabulary test', { opened: days(1) })
 		],
 		p4: [
-			tool('t-lingq', 'https://www.lingq.com/en/learn/ru/web/reader/23800803', 'LingQ reader', { kind: 'staple', action: idAt(data, 4, 0) }),
-			tool('t-read', 'https://readline.app/r/moya-devushka', 'Moya devushka · readline', { action: idAt(data, 4, 0) })
+			tool('t-lingq', 'https://www.lingq.com/en/learn/ru/web/reader/23800803', 'LingQ reader'),
+			tool('t-read', 'https://readline.app/r/moya-devushka', 'Moya devushka · readline')
 		]
 	};
 }
@@ -351,25 +351,23 @@ export const DEMOS: readonly Demo[] = [
 		title: 'Videos on a shelf',
 		group: 'Tools',
 		steps: [
-			'Today opens with real Slovak and Russian links behind the actions. Each routine hands out one a day: tap ▶ to open it, the arrows for another, or the shelf button to open that pillar\'s shelf.',
-			'On Listening\'s shelf, each link is one line: who hands it out, how often, and Up next on the one Today shows. Its ⋯ menu holds the rest: Know this, Comes round, Move to another shelf, Who hands it out, Remove. One video was opened 11 of the last 14 days, so the shelf asks. Known ones wait folded at the end.',
-			'Choose Actions under the pillar\'s name: the block turns back over. Click an action that hands out links, then Hands out … from the shelf to turn it again. On Reading, a link\'s See action 1 turns back to that cell.',
-			'On Reading, LingQ reader is a staple: it comes round for good, is never asked if known, and has no Know this. In any link\'s menu, Comes round turns it into one; a known link made a staple comes back into rotation.',
+			"Today opens with real Slovak and Russian links. Under the first row of each pillar, its links are listed, the one opened last at the top: tap one to open it, or the shelf button to open that pillar's shelf.",
+			"On Listening's shelf, each link is one line. Its ⋯ menu holds Move to another shelf, Site icon for a link without a thumbnail, and Remove.",
 			'Remove a link from its menu, or focus it and press Delete, then press Undo on the slip. It goes back where it was. Paste a link that is already on the shelf: the shelf says so and points at it instead of adding a twin.',
-			'Click an action cell and paste a YouTube link into its note. It lands on the shelf, handed out by that action, and the cell counts it. Paste one anywhere else on the chart to pick a pillar instead. On Android, share from YouTube to Mandala does the same.',
-			'On pillar 5, Reading, open the readline link\'s menu, choose Who hands it out, press Add an icon, and pick any picture, an SVG included, or copy SVG code and press Ctrl V on that row. Every readline link wears it, in Today too.',
-			'At the foot of any shelf, See all shelves opens every pillar\'s shelf at once, known ones last. Each link has the same menu there, so it can be removed or moved without leaving. Select links picks several, shift-click for a run, then Move or Remove them in one go; the slip undoes the lot. Open on a plank turns that pillar\'s block to its shelf. The more-actions menu has it too.',
+			"Click an action cell and paste a YouTube link into its note. It lands on that pillar's shelf. Paste one anywhere else on the chart to pick a pillar instead. On Android, share from YouTube to Mandala does the same.",
+			"On pillar 5, Reading, open the readline link's menu, choose Site icon, press Add an icon, and pick any picture, an SVG included, or copy SVG code and press Ctrl V on that row. Every readline link wears it, in Today too.",
+			"At the foot of any shelf, See all shelves opens every pillar's shelf at once. Each link has the same menu there, so it can be removed or moved without leaving. Select links picks several, shift-click for a run, then Move or Remove them in one go; the slip undoes the lot. Open on a plank turns that pillar's block to its shelf. The more-actions menu has it too.",
 			'Open the calendar from Today: the day lists what was opened from a shelf. Press Ctrl K and type a video\'s title to open it from anywhere.'
 		]
 	},
 	{
 		id: 'agent-shelf',
-		title: 'A staple from an agent',
+		title: 'A link renamed by an agent',
 		group: 'Tools',
 		steps: [
-			'The demo calls update_shelf_link, as an agent would after read_shelves: Comprehensible Russian on Listening becomes a staple. The slip says your assistant changed it.',
-			'Open the Listening shelf from its row in Today: under the title it says staple, and its settings have no Know this.',
-			'With a real agent: in Chrome, turn on chrome://flags/#enable-webmcp-testing, then ask it what is on your shelves, or to keep a link for good.'
+			'The demo calls update_shelf_link, as an agent would after read_shelves: Comprehensible Russian on Listening becomes Comprehensible Russian stories. The slip says your assistant changed it.',
+			'Open the Listening shelf from its row in Today: the link has its new name there and in Today.',
+			'With a real agent: in Chrome, turn on chrome://flags/#enable-webmcp-testing, then ask it what is on your shelves, or to give a link a clearer name.'
 		]
 	},
 	{
@@ -531,7 +529,10 @@ export function demoSetup(id: DemoId, now: Date = new Date()): DemoSetup {
 	}
 	if (id === 'agent-shelf') {
 		const { data } = demoSetup('tools', now);
-		const input = (opened: ChartData) => ({ id: opened.tools?.p1?.find((tool) => tool.url === 'https://comprehensiblerussian.com/#/home')?.id, kind: 'staple' });
+		const input = (opened: ChartData) => ({
+			id: opened.tools?.p1?.find((tool) => tool.url === 'https://comprehensiblerussian.com/#/home')?.id,
+			title: 'Comprehensible Russian stories'
+		});
 		return { data, view: 'today', open: { agent: { tool: 'update_shelf_link', input } } };
 	}
 	if (id === 'time-stopwatch') return { data: timed(now, 'a2_0', 12 * MINUTE), view: 'today' };

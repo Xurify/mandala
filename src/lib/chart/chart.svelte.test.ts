@@ -96,13 +96,12 @@ describe('chart shelves', () => {
 		expect(chart.data.tools?.p4?.map((tool) => tool.id)).toEqual([site.id]);
 	});
 
-	it('moves a tool to another shelf, and lets the routines there hand it out', () => {
+	it('moves a tool to another shelf as it is', () => {
 		chart.data = slotted(emptyChart());
 		const clip = chart.addTool(1, 'https://youtu.be/SZaaZpKLTFE', 'Clip');
-		chart.updateTool(1, clip.id, { action: A.a1_0, kind: 'once' });
 		chart.moveTools([{ pillarIndex: 1, id: clip.id }], 6);
 		expect(chart.data.tools?.p1).toBeUndefined();
-		expect(chart.data.tools?.p6).toEqual([{ id: clip.id, url: clip.url, title: 'Clip', kind: 'once' }]);
+		expect(chart.data.tools?.p6).toEqual([{ id: clip.id, url: clip.url, title: 'Clip' }]);
 	});
 });
 

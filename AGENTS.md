@@ -56,7 +56,7 @@ src/
       remote.ts               the sync API from the browser, and opening what it returns
       device.svelte.ts        DeviceSync: when a round runs, one tab at a time, the status the dialog shows
       publish.ts              published shares: publish, update, and stop a page with the secret the chart holds (`data.share`)
-    tools.ts                  shelves: video ids, rotation, opened, known (pure, tested)
+    tools.ts                  shelves: video ids, order, opened, site icons (pure, tested)
     calendar.ts               a month of days and what was finished on each, across every chart (pure, tested)
     board.ts                  the board's lists: lanes, order, moves, what Today deals first (pure, tested)
     timer.ts                  time on an action: the running timer, sessions, minutes per pillar (pure, tested)
@@ -97,7 +97,7 @@ scripts/generate-pwa-icons.ts rasterizes PNG icons, writes static/icon.svg and l
 - Pillar `k` owns hue `HUES[k]`. Anything that shows a pillar uses that hue, and nothing else does.
 - Anything arranged in a circle (ring, mark, icon) places pillar `k` at `PILLAR_ANGLES[k]`, so it matches the grid spatially.
 - All state goes through `chart` (`chart.svelte.ts`). Components call its methods (`chart.setText`, `chart.select`, `chart.say(message)` for toasts); they don't write to `localStorage` themselves. The store never writes over another tab: it merges what storage holds first (`reconcile` in `library.ts`) and follows `storage` events.
-- A link is a tool on a pillar's shelf (`data.tools.p{k}`), never an action. Actions hand tools out; `tools.ts` decides which one today.
+- A link is a tool on a pillar's shelf (`data.tools.p{k}`), never an action. Today lists a pillar's shelf under its actions, the one opened last first.
 - A board card is an action. Its list lives on its meta (`lane`, `rank`, `done`); move it with `chart.moveCard`, and let `board.ts` decide order. A routine never goes to Done.
 - Saved things have ids from `id.ts`: `chart_`, `action_`, `tool_`, `share_`, then a sortable UUIDv7. A new kind of saved thing gets its own prefix there. `meta`, day logs, and tools point at an action by its id (`ActionId`), never by its cell; `a{k}_{j}` is only a place on the grid. Convert with `idAt`, `slotOf`, `keyOf`, and `idOfKey` in `model.ts`. A cleared line gets a new id (`setByKey`), and a copy gets new ids for all (`withNewIds`). Tests name actions with `A.a0_0` from `fixtures.ts`.
 - Saved data has a place in the sync contract (`contract.ts`, `docs/sync.md`). A new field on a saved type fails `bun run check` until it is placed, and a new `localStorage` key fails `contract.test.ts` until `BROWSER_KEYS` lists it. Decide where it goes, and whether it is `plan` or `history`, in the same change. History is never `shared`: another person gets the plan, not your days. `forSharing` and `withoutHistory` read the contract, so they follow it.

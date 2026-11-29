@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEMOS, demoSetup, isDemoId, type AgentCall } from './demos.ts';
 import { chartFromDraft, parseDraftText } from './draft.ts';
 import { fillEdits, greetingInsight, reviseEdits, suggestToday, weekInReview } from './helper.ts';
-import { nearKnown, nextTool } from './tools.ts';
+import { shelfOf } from './tools.ts';
 import { FORGOTTEN_MINUTES, isForgotten, isOver, minutesByPillar, remainingMs } from './timer.ts';
 import { completedBy, dateKeyOf, emptyChart, getByKey, idOfKey, keyOf, wholeness } from './model.ts';
 import { boardOf, doneByWeek, type Card } from './board.ts';
@@ -73,11 +73,10 @@ describe('demos', () => {
 		expect(parseDraftText(fresh.reply!())?.pillars).toHaveLength(8);
 	});
 
-	it('puts real links on shelves, one near known, and a routine to hand them out', () => {
+	it('puts real links on shelves behind routines Today shows', () => {
 		const data = demoSetup('tools', now).data!;
-		expect(nextTool(data, idOfKey(data, 'a1_0')!, now)).not.toBeNull();
-		expect(nearKnown(data, now).map((entry) => entry.tool.id)).toEqual(['t-words']);
-		expect(suggestToday(data, now).some((pick) => pick.tool)).toBe(true);
+		expect(shelfOf(data, 1).length).toBeGreaterThan(1);
+		expect(data.meta?.[idOfKey(data, 'a1_0')!]?.kind).toBe('routine');
 	});
 
 	it("sets the board with work in every list, a routine in Doing, and today's picks and tick in step", () => {
@@ -138,8 +137,7 @@ describe('demos', () => {
 		const shelf = demoSetup('agent-shelf', now);
 		const link = (shelf.open as { agent: AgentCall }).agent;
 		expect(link.tool).toBe('update_shelf_link');
-		expect(link.input(shelf.data!)).toEqual({ id: 't-site', kind: 'staple' });
-		expect(shelf.data!.tools?.p1?.find((tool) => tool.id === 't-site')?.kind).toBe('repeat');
+		expect(link.input(shelf.data!)).toEqual({ id: 't-site', title: 'Comprehensible Russian stories' });
 		const week = demoSetup('agent-week', now);
 		expect((week.open as { agent: AgentCall }).agent.tool).toBe('propose_reflection');
 		const whole = demoSetup('agent-chart', now);

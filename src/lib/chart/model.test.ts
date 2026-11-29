@@ -509,7 +509,7 @@ describe('action ids', () => {
 		data.actions[0]![0] = 'Run';
 		data.meta = { [A.a0_0]: { kind: 'routine' } };
 		data.days = { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], at: { [A.a0_0]: '07:00' }, shown: [`stuck:${A.a0_0}`] } };
-		data.tools = { p0: [{ id: 'tool_1', url: 'https://example.com', title: 'Example', kind: 'repeat', action: A.a0_0 }] };
+		data.tools = { p0: [{ id: 'tool_1', url: 'https://example.com', title: 'Example' }] };
 		data.cleared = { [`action_${'0'.repeat(24)}99`]: { text: 'Old', pillar: 0, slot: 1 } } as ChartData['cleared'];
 		const copy = withNewIds(data);
 		const id = idAt(copy, 0, 0);
@@ -518,7 +518,6 @@ describe('action ids', () => {
 		expect(copy.actionIds.flat()).not.toContain(A.a1_1);
 		expect(copy.meta).toEqual({ [id]: { kind: 'routine' } });
 		expect(copy.days?.['2026-10-01']).toMatchObject({ focus: [id], checked: [id], at: { [id]: '07:00' }, shown: [`stuck:${id}`] });
-		expect(copy.tools?.p0?.[0]?.action).toBe(id);
 		expect(Object.keys(copy.cleared ?? {})).toHaveLength(1);
 		expect(JSON.stringify(copy)).not.toContain(A.a0_0);
 		expect(data.meta[A.a0_0]).toEqual({ kind: 'routine' });

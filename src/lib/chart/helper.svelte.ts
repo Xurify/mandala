@@ -40,7 +40,6 @@ export type HelperTarget = {
 	showCell(ref: Ref): void;
 	decline?(ids: ActionId[]): void;
 	noteShown?(signature: string): void;
-	openTool?(pillarIndex: number, id: string): void;
 	openCalendar?(): void;
 	chartId?(): string;
 };
@@ -270,10 +269,6 @@ export class HelperStore {
 		this.#target.showCell(key);
 	}
 
-	openTool(pillarIndex: number, id: string): void {
-		this.#target.openTool?.(pillarIndex, id);
-	}
-
 	openCalendar(): void {
 		this.#target.openCalendar?.();
 		this.hide();
@@ -476,7 +471,6 @@ export const helper = new HelperStore({
 	},
 	saveNote: (weekKey, note) => chart.saveWeekReflection(weekKey, { note }),
 	showCell: (key) => chart.jumpToKey(key),
-	openTool: (pillarIndex, id) => chart.openTool(pillarIndex, id),
 	openCalendar: () => chart.setViewMode('calendar'),
 	decline: (keys) => chart.declineToday(keys),
 	noteShown: (signature) => chart.noteShown(signature),
@@ -518,8 +512,8 @@ export const agentTarget: AgentTarget = {
 	logTime: (id, minutes, link, mode) => chart.logTime(id, minutes, link, mode),
 	startTimer: (id, minutes, link) => chart.startTimer(id, minutes, link),
 	stopTimer: () => chart.stopTimer(),
-	addLink: (pillarIndex, url, title, kind) => {
-		chart.addTool(pillarIndex, url, title, kind);
+	addLink: (pillarIndex, url, title) => {
+		chart.addTool(pillarIndex, url, title);
 		chart.say(`Your assistant saved a link to ${chart.data.pillars[pillarIndex]?.trim() || `Pillar ${pillarIndex + 1}`}.`);
 	},
 	updateLink: (pillarIndex, id, patch) => {

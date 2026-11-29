@@ -11,7 +11,7 @@
 	} from './goal-fit';
 	import Icon from './Icon.svelte';
 	import Shelf from './Shelf.svelte';
-	import { fetchTitle, linkIn, sameLink, shelfOf, toolsFor } from '$lib/chart/tools';
+	import { fetchTitle, linkIn, sameLink, shelfOf } from '$lib/chart/tools';
 	import { onMount, tick } from 'svelte';
 	import { slipOut } from './ui/motion';
 	import Button from './ui/Button.svelte';
@@ -101,22 +101,18 @@
 		return () => observer.disconnect();
 	};
 
-	const handedOut = $derived(activeActionId ? toolsFor(chart.data, activeActionId).filter((tool) => !tool.known).length : 0);
-
 	function shelve(id: ActionId, url: string, fromNote = false): void {
 		const at = slotOf(chart.data, id);
 		if (!at) return;
 		if (fromNote) chart.setActionMeta(id, { note: undefined });
 		const twin = shelfOf(chart.data, at.pillarIndex).find((tool) => sameLink(tool.url, url));
 		if (twin) {
-			chart.updateTool(at.pillarIndex, twin.id, { action: id });
-			chart.say(`Already on the shelf. Now handed out by action ${at.slot + 1}.`);
+			chart.say('Already on the shelf.');
 			return;
 		}
 		const tool = chart.addTool(at.pillarIndex, url);
-		chart.updateTool(at.pillarIndex, tool.id, { action: id });
 		void fetchTitle(url).then((title) => title && chart.updateTool(at.pillarIndex, tool.id, { title }));
-		chart.say(`Put on the shelf for action ${at.slot + 1}.`);
+		chart.say(`Put on the ${chart.data.pillars[at.pillarIndex]?.trim() || `pillar ${at.pillarIndex + 1}`} shelf.`);
 	}
 
 	function pasteNote(event: ClipboardEvent, id: ActionId): void {
@@ -528,8 +524,7 @@
 									{#if info(chart.sel, cellIndex).type === 'action'}
 										{@const actionId = idIn(cellIndex)!}
 										{@const actionMeta = chart.metaOf(actionId)}
-										{@const shelved = toolsFor(chart.data, actionId).filter((tool) => !tool.known).length}
-										{#if actionMeta?.pinned || actionMeta?.done || actionMeta?.note || shelved}
+										{#if actionMeta?.pinned || actionMeta?.done || actionMeta?.note}
 											<span class="pointer-events-none absolute top-2.5 end-2.5 z-[2] inline-flex items-center gap-1 text-muted max-[900px]:top-[7px] max-[900px]:end-2">
 												{#if actionMeta?.pinned}
 													<Icon name="pin" size={11} />
@@ -539,11 +534,6 @@
 												{/if}
 												{#if actionMeta?.note}
 													<Icon name="edit" size={11} class="opacity-80" />
-												{/if}
-												{#if shelved}
-													<span class="inline-flex items-center gap-0.5 text-[0.66rem] font-[650] tabular-nums" title="Hands out {shelved} from the shelf">
-														<Icon name="shelf" size={11} />{shelved}
-													</span>
 												{/if}
 											</span>
 										{/if}
@@ -664,23 +654,9 @@
 								</div>
 								{#if meta?.note && isUrl(meta.note.trim())}
 									<p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.84rem] leading-snug text-pretty text-muted">
-										<span>A link does more on the shelf: Today hands it out and counts the opens.</span>
+										<span>A link does more on the shelf: Today lists it, and the calendar keeps the days you opened it.</span>
 										<Button size="sm" variant="soft" icon="shelf" onclick={() => shelve(activeActionId, meta.note?.trim() ?? '', true)}>Move to the shelf</Button>
 									</p>
-								{:else if handedOut > 0}
-									<Button
-										size="sm"
-										variant="ghost"
-										icon="shelf"
-										class="-ms-2 self-start"
-										onclick={async () => {
-											chart.setFace('shelf');
-											await tick();
-											faceElement?.parentElement?.querySelector<HTMLElement>('[role="tab"][data-value="shelf"]')?.focus();
-										}}
-									>
-										Hands out {handedOut} from the shelf
-									</Button>
 								{/if}
 							</div>
 						{/if}

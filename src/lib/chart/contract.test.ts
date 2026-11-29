@@ -11,7 +11,7 @@ import { forSharing } from './share.ts';
 const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('the sync contract', () => {
-	const tool: Tool = { id: 't', url: 'https://youtu.be/x', title: 'X', kind: 'repeat', action: A.a0_0, known: true, opened: ['2026-10-01'] };
+	const tool: Tool = { id: 't', url: 'https://youtu.be/x', title: 'X', opened: ['2026-10-01'] };
 	const meta: ActionMeta = { kind: 'milestone', pinned: true, done: true, doneAt: '2026-10-01', note: 'Page 40', details: 'Ask Ana', lane: 'doing', rank: 0 };
 	const full = (): ChartData => ({
 		...slotted(emptyChart()),

@@ -44,7 +44,6 @@ import {
   parseShare,
   type SessionMode,
   type Tool,
-  type ToolKind,
   type WeekReflection,
 } from "./model.ts";
 import { DEFAULT_ACCENT, type AccentId } from "./accent.ts";
@@ -1215,8 +1214,8 @@ export class ChartStore {
     this.pendingLink = url;
   }
 
-  addTool(pillarIndex: number, url: string, title = "", kind: ToolKind = "repeat"): Tool {
-    const tool = newTool(url, title, kind);
+  addTool(pillarIndex: number, url: string, title = ""): Tool {
+    const tool = newTool(url, title);
     const key = `p${pillarIndex}`;
     const tools = { ...this.data.tools, [key]: [...(this.data.tools?.[key] ?? []), tool] };
     this.data = { ...this.data, tools };
@@ -1227,8 +1226,7 @@ export class ChartStore {
   updateTool(pillarIndex: number, id: string, patch: Partial<Tool>): void {
     this.#patchTool(pillarIndex, id, (tool) => {
       const next = { ...tool, ...patch };
-      if (next.kind === "staple") delete next.known;
-      for (const field of ["action", "known", "opened"] as const) if (next[field] === undefined) delete next[field];
+      if (next.opened === undefined) delete next.opened;
       return next;
     });
   }
@@ -1273,9 +1271,7 @@ export class ChartStore {
       const rest = from.filter((each) => each.id !== id);
       if (rest.length > 0) tools[`p${pillarIndex}`] = rest;
       else delete tools[`p${pillarIndex}`];
-      const kept = { ...tool };
-      delete kept.action;
-      tools = { ...tools, [`p${to}`]: [...(tools[`p${to}`] ?? []), kept] };
+      tools = { ...tools, [`p${to}`]: [...(tools[`p${to}`] ?? []), tool] };
       moved++;
     }
     if (moved === 0) return;

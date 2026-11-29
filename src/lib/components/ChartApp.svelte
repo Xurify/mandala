@@ -139,7 +139,7 @@
 		for (const other of setup.others ?? []) chart.applyDraft(other, true);
 		if (setup.data) chart.importChart(setup.data, `Demo ready: ${demo?.title ?? id}.`);
 		if (setup.share) chart.adoptShare(setup.share);
-		else if (chart.dirty) chart.newChart();
+		else if (!setup.data && chart.dirty) chart.newChart();
 		chart.setViewMode(setup.view, false);
 		for (let copy = 0; copy < (setup.copies ?? 0); copy++) chart.duplicateChart();
 		if (setup.startSheet) chart.openStartSheet(setup.startSheet.borrowedPreset);
