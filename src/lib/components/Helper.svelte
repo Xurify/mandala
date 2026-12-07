@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { HelperStore } from '$lib/chart/helper.svelte';
 	import HelperFace from './HelperFace.svelte';
-	import HelperPanel from './HelperPanel.svelte';
+	import { Lazy } from './lazy.svelte';
 	import { noteOut } from './ui/motion';
 
 	interface Props {
@@ -13,6 +13,12 @@
 
 	let launcher: HTMLButtonElement | null = $state(null);
 
+	const Panel = new Lazy(() => import('./HelperPanel.svelte'));
+
+	$effect.pre(() => {
+		if (helper.open) Panel.load().catch(() => helper.hide());
+	});
+
 	function close(): void {
 		helper.hide();
 		if (hideLauncher) return;
@@ -21,12 +27,12 @@
 	}
 </script>
 
-{#if helper.open}
+{#if helper.open && Panel.current}
 	<div
 		class="fixed end-[max(20px,env(safe-area-inset-right,20px))] bottom-[calc(max(18px,env(safe-area-inset-bottom,18px))+70px)] z-50 flex max-h-[min(660px,calc(100dvh-132px))] w-[min(392px,calc(100vw-32px))] flex-col origin-bottom-right [view-transition-name:bindu-panel] motion-safe:animate-note-in print:hidden max-[900px]:inset-x-2.5 max-[900px]:bottom-[max(10px,env(safe-area-inset-bottom,10px))] max-[900px]:max-h-[min(86dvh,660px)] max-[900px]:w-auto"
 		out:noteOut
 	>
-		<HelperPanel {helper} onclose={close} autofocus class="w-full shadow-float" />
+		<Panel.current {helper} onclose={close} autofocus class="w-full shadow-float" />
 	</div>
 {/if}
 

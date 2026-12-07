@@ -22,7 +22,7 @@
 	import MenuTitle from './MenuTitle.svelte';
 	import PickAll from './PickAll.svelte';
 	import PickMark from './PickMark.svelte';
-	import SelectCharts from './SelectCharts.svelte';
+	import { Lazy } from './lazy.svelte';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
 	import Eyebrow from './ui/Eyebrow.svelte';
@@ -31,6 +31,12 @@
 	import MenuItem from './ui/MenuItem.svelte';
 	import { cn } from './ui/cn';
 	import { fieldInk, textField } from './ui/styles';
+
+	const SelectCharts = new Lazy(() => import('./SelectCharts.svelte'));
+
+	$effect.pre(() => {
+		if (chart.selecting) SelectCharts.load().catch(() => (chart.selecting = false));
+	});
 
 	const activeTitle = $derived(titleOf(chart.data));
 	const activeUpdated = $derived(chart.charts.find((item) => item.active)?.updatedAt);
@@ -566,7 +572,7 @@
 	</div>
 {/snippet}
 
-<SelectCharts bind:open={chart.selecting} />
+{#if SelectCharts.current}<SelectCharts.current bind:open={chart.selecting} />{/if}
 
 <Dialog
 	bind:open={deletedOpen}

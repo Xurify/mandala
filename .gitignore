@@ -29,3 +29,6 @@ vite.config.ts.timestamp-*
 .freebuff/project-id
 .freebuff/
 pr_body.md
+
+# bun run verify:ui screenshots and findings
+/.verify-ui/

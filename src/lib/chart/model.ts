@@ -220,6 +220,10 @@ export function emptyChart(): ChartData {
 	};
 }
 
+export function countCompletedBlocks(data: ChartData): number {
+	return data.pillars.filter((name, k) => name.trim() && data.actions[k]?.every((action) => action.trim())).length;
+}
+
 export function isActionId(ref: string): ref is ActionId {
 	return isId('action', ref);
 }
@@ -326,14 +330,14 @@ export function kOfKey(key: string): number {
 	return key.charAt(0) === 'p' ? Number(key.slice(1)) : Number(key.slice(1).split('_')[0]);
 }
 
-export function blockOfKey(key: string): number {
-	return key === 'g' ? 4 : blockOfK(kOfKey(key));
-}
-
 /**
  * A copy, with a new id for every action and everything that points at one moved over. A chart that arrives
  * as a new one (a duplicate, an import, a share) gets its own ids, so no two charts hold the same action.
  */
+export function blockOfKey(key: string): number {
+	return key === 'g' ? 4 : blockOfK(kOfKey(key));
+}
+
 export function withNewIds(data: ChartData): ChartData {
 	const ids = new Map<ActionId, ActionId>();
 	const swap = (id: ActionId): ActionId => {

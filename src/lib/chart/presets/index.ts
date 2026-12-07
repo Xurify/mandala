@@ -1,4 +1,4 @@
-import { emptyChart, type ChartData } from '../model.ts';
+import type { Preset, PresetId, PresetSummary } from './shape.ts';
 import { career } from './career.ts';
 import { fitness } from './fitness.ts';
 import { health } from './health.ts';
@@ -10,35 +10,7 @@ import { sideProject } from './side-project.ts';
 import { study } from './study.ts';
 import { writing } from './writing.ts';
 
-export type Eight<T> = readonly [T, T, T, T, T, T, T, T];
-
-export type PresetId =
-	| 'language'
-	| 'language-conversation'
-	| 'language-exam'
-	| 'language-moving'
-	| 'language-family'
-	| 'fitness'
-	| 'career'
-	| 'money'
-	| 'study'
-	| 'side-project'
-	| 'health'
-	| 'relationships'
-	| 'writing'
-	| 'music';
-
-export type Preset = {
-	id: PresetId;
-	group?: PresetId;
-	variant?: string;
-	title: string;
-	goal: string;
-	pillars: Eight<string>;
-	actions: Eight<Eight<string>>;
-};
-
-export type PresetSummary = Pick<Preset, 'id' | 'title' | 'goal' | 'pillars'>;
+export * from './shape.ts';
 
 export const PRESETS: readonly Preset[] = [
 	language,
@@ -68,12 +40,4 @@ export function getPreset(id: string): Preset | undefined {
 export function goalsOf(id: PresetId): readonly Preset[] {
 	const root = getPreset(id)?.group ?? id;
 	return PRESETS.filter((preset) => preset.id === root || preset.group === root);
-}
-
-export function buildChart(preset: Preset): ChartData {
-	const data = emptyChart();
-	data.goal = preset.goal;
-	data.pillars = [...preset.pillars];
-	data.actions = preset.actions.map((row) => [...row]);
-	return data;
 }

@@ -1,4 +1,20 @@
-import { tv } from 'tailwind-variants';
+import { twMerge } from 'tailwind-merge';
+import { tv as tvLite } from 'tailwind-variants/lite';
+
+type Classes = string | undefined;
+
+const tv = ((...args: Parameters<typeof tvLite>) => {
+	const component = tvLite(...args);
+	const merge = (classes: Classes): Classes => (classes ? twMerge(classes) : classes);
+	const merged = (props?: Record<string, unknown>) => {
+		const result: unknown = component(props as never);
+		if (typeof result !== 'object' || result === null) return merge(result as Classes);
+		return Object.fromEntries(
+			Object.entries(result).map(([slot, render]) => [slot, (slotProps?: unknown) => merge((render as (slotProps?: unknown) => Classes)(slotProps))])
+		);
+	};
+	return Object.assign(merged, component);
+}) as typeof tvLite;
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
