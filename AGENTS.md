@@ -21,6 +21,8 @@ bun run check        # svelte-kit sync + svelte-check (must be 0 errors, 0 warni
 bun run test         # vitest
 bun run build
 bun run gen:icons    # regenerate app icons, static/icon.svg, logo.svg from src/lib/chart/ring.ts
+bun run verify:ui    # build, then check / and every /dev/demo situation at desktop and phone, light, dark, reduced motion, and a cold offline launch; shots in .verify-ui/
+bun run report:bundle  # bytes per route, eager JS on /, fonts, CSS, precache; fails if a /dev file is precached
 ```
 
 ## Map
@@ -86,6 +88,7 @@ src/
   routes/api/sync             the sealed rows device sync reads and writes (lib/server/sync.ts)
   routes/dev/demo             one-click situations for trying every interaction
 scripts/generate-pwa-icons.ts rasterizes PNG icons, writes static/icon.svg and logo.svg
+scripts/precache-skip.ts      tells the service worker which built files only /dev reaches, so they stay out of the precache
 ```
 
 ## Domain rules

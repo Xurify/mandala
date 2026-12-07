@@ -1,5 +1,3 @@
-import type Anthropic from '@anthropic-ai/sdk';
-
 export type ProviderId = 'openrouter' | 'gemini' | 'claude' | 'openai';
 
 /** A provider the person pays for, and the key that bills them. Device-only: never synced, shared, or exported. */
@@ -12,9 +10,9 @@ export type Provider = {
 	defaultModel: string;
 	keyUrl: string;
 	keyPattern: RegExp;
-	/** OpenAI's chat format. Claude goes through Anthropic's own SDK instead. */
 	endpoint?: string;
 };
+	/** OpenAI's chat format. Claude goes to Anthropic's Messages API instead. */
 
 export const PROVIDERS: readonly Provider[] = [
 	{
@@ -168,42 +166,52 @@ function refusalOf(label: string, status: number, said: string): string {
 	return said ? `${label} said: ${said}` : `${label} could not take that request.`;
 }
 
+const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
+
 async function sendClaude(connection: Connection, prompt: string, signal?: AbortSignal): Promise<ProviderReply> {
-	let Client: typeof Anthropic;
+	let response: Response;
 	try {
-		({ default: Client } = await import('@anthropic-ai/sdk'));
-	} catch {
+		response = await fetch(CLAUDE_URL, {
+			method: 'POST',
+			signal,
+			headers: {
+				'x-api-key': connection.key,
+				'anthropic-version': '2023-06-01',
+				'anthropic-beta': 'server-side-fallback-2026-07-01',
+				'anthropic-dangerous-direct-browser-access': 'true',
+				'content-type': 'application/json'
+			},
+			body: JSON.stringify({
+				model: modelOf(connection),
+				max_tokens: 16000,
+				output_config: { effort: 'medium' },
+				fallbacks: 'default',
+				messages: [{ role: 'user', content: prompt }]
+			})
+		});
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return { ok: false, aborted: true };
 		return { ok: false, reason: 'Could not reach Claude. Check your connection.' };
 	}
-	const client = new Client({ apiKey: connection.key, dangerouslyAllowBrowser: true, maxRetries: 1 });
-	try {
-		const message = await client.beta.messages
-			.stream(
-				{
-					model: modelOf(connection),
-					max_tokens: 16000,
-					output_config: { effort: 'medium' },
-					betas: ['server-side-fallback-2026-07-01'],
-					fallbacks: 'default',
-					messages: [{ role: 'user', content: prompt }]
-				},
-				{ signal }
-			)
-			.finalMessage();
-		if (message.stop_reason === 'refusal') return { ok: false, reason: 'Claude would not write this one.' };
-		if (message.stop_reason === 'max_tokens') return { ok: false, reason: 'The reply ran out of room. Try again.' };
-		const text = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n').trim();
-		return text ? { ok: true, text } : { ok: false, reason: 'Claude sent back nothing. Try again.' };
-	} catch (error) {
-		if (error instanceof Client.APIUserAbortError) return { ok: false, aborted: true };
-		if (error instanceof Client.APIConnectionError) return { ok: false, reason: 'Could not reach Claude. Check your connection.' };
-		if (error instanceof Client.APIError) {
-			const body = error.error as { error?: { message?: unknown } } | undefined;
-			return { ok: false, reason: refusalOf('Claude', error.status ?? 0, typeof body?.error?.message === 'string' ? body.error.message : '') };
-		}
-		return { ok: false, reason: 'Something went wrong on the way to Claude. Try again.' };
+	const body = (await response.json().catch(() => null)) as ClaudeBody | null;
+	if (!response.ok) {
+		const said = typeof body?.error?.message === 'string' ? body.error.message : '';
+		return { ok: false, reason: refusalOf('Claude', response.status, said) };
 	}
+	if (body?.stop_reason === 'refusal') return { ok: false, reason: 'Claude would not write this one.' };
+	if (body?.stop_reason === 'max_tokens') return { ok: false, reason: 'The reply ran out of room. Try again.' };
+	const text = (body?.content ?? [])
+		.flatMap((block) => (block.type === 'text' && typeof block.text === 'string' ? [block.text] : []))
+		.join('\n')
+		.trim();
+	return text ? { ok: true, text } : { ok: false, reason: 'Claude sent back nothing. Try again.' };
 }
+
+type ClaudeBody = {
+	error?: { message?: unknown };
+	stop_reason?: string;
+	content?: { type?: string; text?: unknown }[];
+};
 
 function base64url(bytes: Uint8Array): string {
 	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

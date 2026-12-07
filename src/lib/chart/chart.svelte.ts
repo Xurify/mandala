@@ -107,7 +107,7 @@ export type TimerEnd = {
 const HELD_KEY = "mandala-held";
 import { exampleChart, isExampleChart } from "./example.ts";
 import { applySavedGoalFit } from "$lib/components/goal-fit";
-import { buildChart, getPreset, type Preset, type PresetId } from "./presets/index.ts";
+import { buildChart, isPresetId, type Preset, type PresetId } from "./presets/shape.ts";
 import {
   clearBackupHandle,
   loadBackupHandle,
@@ -210,7 +210,7 @@ function loadStartSheetState(): StartSheetState | null {
     const parsed = JSON.parse(raw) as Partial<StartSheetState>;
     if (typeof parsed.chartId !== "string") return null;
     const presetId = parsed.borrowedPreset;
-    const borrowedPreset = typeof presetId === "string" && getPreset(presetId) ? (presetId as PresetId) : null;
+    const borrowedPreset = isPresetId(presetId) ? presetId : null;
     return { chartId: parsed.chartId, borrowedPreset };
   } catch {
     return null;

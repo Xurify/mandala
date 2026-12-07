@@ -11,21 +11,6 @@ import {
 	type Connection
 } from './provider.ts';
 
-const sdk = vi.hoisted(() => ({ requests: [] as unknown[], next: null as null | (() => Promise<unknown>) }));
-
-vi.mock('@anthropic-ai/sdk', async (original) => {
-	const real = (await original()) as typeof import('@anthropic-ai/sdk');
-	class Fake extends real.default {
-		constructor(options: ConstructorParameters<typeof real.default>[0]) {
-			super(options);
-			Object.assign(this, {
-				beta: { messages: { stream: (request: unknown) => (sdk.requests.push(request), { finalMessage: () => sdk.next!() }) } }
-			});
-		}
-	}
-	return { ...real, default: Fake };
-});
-
 function answer(status: number, body: unknown) {
 	return vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 }
@@ -46,7 +31,6 @@ function storage(): Storage {
 
 beforeEach(() => {
 	vi.stubGlobal('sessionStorage', storage());
-	sdk.requests = [];
 });
 
 afterEach(() => {
@@ -118,12 +102,44 @@ describe('sendPrompt in the chat format', () => {
 });
 
 describe('sendPrompt to Claude', () => {
-	it("goes through Anthropic's SDK and reads a refusal", async () => {
-		sdk.next = async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done' }] });
-		expect(await sendPrompt({ provider: 'claude', key: 'sk-ant-x' }, 'Hi')).toEqual({ ok: true, text: 'Done' });
-		expect(sdk.requests[0]).toMatchObject({ model: 'claude-opus-5-5', messages: [{ role: 'user', content: 'Hi' }] });
-		sdk.next = async () => ({ stop_reason: 'refusal', content: [] });
-		expect(await sendPrompt({ provider: 'claude', key: 'sk-ant-x' }, 'Hi')).toEqual({ ok: false, reason: 'Claude would not write this one.' });
+	const claude: Connection = { provider: 'claude', key: 'sk-ant-x' };
+
+	it("posts to Anthropic's Messages API from the browser and reads the text", async () => {
+		const fetch = answer(200, { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: ' Done ' }] });
+		vi.stubGlobal('fetch', fetch);
+		expect(await sendPrompt(claude, 'Hi')).toEqual({ ok: true, text: 'Done' });
+		const [url, init] = fetch.mock.calls[0]!;
+		expect(url).toBe('https://api.anthropic.com/v1/messages');
+		expect(init.headers).toMatchObject({
+			'x-api-key': 'sk-ant-x',
+			'anthropic-version': '2023-06-01',
+			'anthropic-beta': 'server-side-fallback-2026-07-01',
+			'anthropic-dangerous-direct-browser-access': 'true'
+		});
+		expect(JSON.parse(init.body as string)).toMatchObject({
+			model: 'claude-opus-5-5',
+			fallbacks: 'default',
+			messages: [{ role: 'user', content: 'Hi' }]
+		});
+	});
+
+	it('says in one sentence why a request failed', async () => {
+		const cases: [number, unknown, string][] = [
+			[200, { stop_reason: 'refusal', content: [] }, 'Claude would not write this one.'],
+			[200, { stop_reason: 'max_tokens', content: [{ type: 'text', text: '{' }] }, 'The reply ran out of room. Try again.'],
+			[200, { stop_reason: 'end_turn', content: [] }, 'Claude sent back nothing. Try again.'],
+			[401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 'Claude did not accept that key. Check it, or connect again.'],
+			[529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 'Claude is busy, or this key hit its limit. Try again in a minute.'],
+			[400, { type: 'error', error: { type: 'invalid_request_error', message: 'model: not found' } }, 'Claude said: model: not found']
+		];
+		for (const [status, body, reason] of cases) {
+			vi.stubGlobal('fetch', answer(status, body));
+			expect(await sendPrompt(claude, 'Hi'), reason).toEqual({ ok: false, reason });
+		}
+		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+		expect(await sendPrompt(claude, 'Hi')).toEqual({ ok: false, reason: 'Could not reach Claude. Check your connection.' });
+		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new DOMException('stop', 'AbortError'))));
+		expect(await sendPrompt(claude, 'Hi')).toEqual({ ok: false, aborted: true });
 	});
 });
 

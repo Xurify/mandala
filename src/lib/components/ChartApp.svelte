@@ -2,12 +2,11 @@
 	import { onMount, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { DEMOS, demoSetup, isDemoId, type DemoId } from '$lib/chart/demos';
 	import { chart } from '$lib/chart/chart.svelte';
 	import { agentTarget, helper } from '$lib/chart/helper.svelte';
-	import { agentTools, registerAgentTools } from '$lib/chart/webmcp';
 	import {
 		blockOfKey,
+		countCompletedBlocks,
 		getByKey,
 		idx,
 		labelOfKey,
@@ -25,36 +24,15 @@
 	import { supportsDirectoryPicker } from '$lib/chart/backup';
 	import { fromOutside, isApplePlatform, modifierLabel } from '$lib/chart/shortcuts';
 	import Wordmark from './Wordmark.svelte';
-	import BlockSheet from './BlockSheet.svelte';
 	import ChartSwitcher from './ChartSwitcher.svelte';
-	import CenterOut from './CenterOut.svelte';
-	import DuplicateChart from './DuplicateChart.svelte';
 	import Helper from './Helper.svelte';
 	import HelperFace from './HelperFace.svelte';
-	import ExportDialog from './ExportDialog.svelte';
-	import ImportDialog from './ImportDialog.svelte';
 	import MandalaGrid from './MandalaGrid.svelte';
-	import MethodGuide from './MethodGuide.svelte';
-	import PresetPicker from './PresetPicker.svelte';
 	import ProgressRing from './ProgressRing.svelte';
-	import SidePanel from './SidePanel.svelte';
-	import TodayView from './TodayView.svelte';
 	import CalendarScope from './CalendarScope.svelte';
-	import CalendarView from './CalendarView.svelte';
-	import BoardView from './BoardView.svelte';
-	import CommandPalette, { type CommandItem } from './CommandPalette.svelte';
-	import ShortcutsDialog from './ShortcutsDialog.svelte';
-	import WeeklyReflection from './WeeklyReflection.svelte';
-	import ShelfSheet from './ShelfSheet.svelte';
-	import Shelves from './Shelves.svelte';
-	import LogTimeDialog from './LogTimeDialog.svelte';
-	import TimerSlip from './TimerSlip.svelte';
+	import type { CommandItem } from './CommandPalette.svelte';
+	import { Lazy } from './lazy.svelte';
 	import { linkIn, shelfOf } from '$lib/chart/tools';
-	import { finishOpenRouterSignIn, openRouterSignInPending } from '$lib/chart/provider';
-	import { countCompletedBlocks, presetWithMostMatchingPillars } from '$lib/chart/start';
-	import ShareDialog from './ShareDialog.svelte';
-	import SyncDialog from './SyncDialog.svelte';
-	import SharedPagesDialog from './SharedPagesDialog.svelte';
 	import Icon from './Icon.svelte';
 	import { cn } from './ui/cn';
 	import { fieldInk, iconButton } from './ui/styles';
@@ -128,7 +106,9 @@
 		untrack(() => helper.follow(chartId));
 	});
 
-	function openDemo(id: DemoId): void {
+	async function openDemo(id: string): Promise<void> {
+		const { DEMOS, demoSetup, isDemoId } = await import('$lib/chart/demos');
+		if (!isDemoId(id)) return;
 		const setup = demoSetup(id);
 		const demo = DEMOS.find((entry) => entry.id === id);
 		replaceState(location.pathname, page.state);
@@ -147,7 +127,7 @@
 			if ('reflection' in open) chart.reflecting = true;
 			else if ('select' in open) chart.selecting = true;
 			else if ('shares' in open) sharesOpen = true;
-			else if ('agent' in open) void agentTools(agentTarget).find((tool) => tool.name === open.agent.tool)?.execute(open.agent.input(chart.data));
+			else if ('agent' in open) void import('$lib/chart/webmcp').then(({ agentTools }) => agentTools(agentTarget).find((tool) => tool.name === open.agent.tool)?.execute(open.agent.input(chart.data)));
 			else if (open.bindu === 'home') helper.show();
 			else helper.show('write', open.bindu === 'write-fill' ? 'fill' : open.bindu === 'write-review' ? 'review' : 'new');
 		}, 500);
@@ -157,10 +137,12 @@
 		chart.load();
 		const params = new URL(location.href).searchParams;
 		const demo = params.get('demo');
-		if (isDemoId(demo)) requestAnimationFrame(() => openDemo(demo));
+		if (demo) requestAnimationFrame(() => void openDemo(demo));
 		const signInCode = params.get('code');
-		if (signInCode && openRouterSignInPending()) {
+		if (signInCode) {
 			requestAnimationFrame(async () => {
+				const { finishOpenRouterSignIn, openRouterSignInPending } = await import('$lib/chart/provider');
+				if (!openRouterSignInPending()) return;
 				replaceState(location.pathname, page.state);
 				const result = await finishOpenRouterSignIn(signInCode);
 				if (result.ok) {
@@ -231,7 +213,13 @@
 		window.addEventListener('hashchange', handleSyncHash);
 
 		const agents = new AbortController();
-		registerAgentTools(agentTarget, agents.signal);
+		const nav = navigator as { modelContext?: unknown };
+		const doc = document as { modelContext?: unknown };
+		if (nav.modelContext || doc.modelContext) {
+			void import('$lib/chart/webmcp').then(({ registerAgentTools }) => {
+				if (!agents.signal.aborted) registerAgentTools(agentTarget, agents.signal);
+			});
+		}
 
 		return () => {
 			agents.abort();
@@ -281,6 +269,61 @@
 	let sheetPillar = $state<number | null>(null);
 	let sheetFocus = $state<number | null>(null);
 
+	const Presets = new Lazy(() => import('./PresetPicker.svelte'));
+	const Guide = new Lazy(() => import('./MethodGuide.svelte'));
+	const Import = new Lazy(() => import('./ImportDialog.svelte'));
+	const Export = new Lazy(() => import('./ExportDialog.svelte'));
+	const Duplicate = new Lazy(() => import('./DuplicateChart.svelte'));
+	const Share = new Lazy(() => import('./ShareDialog.svelte'));
+	const Sync = new Lazy(() => import('./SyncDialog.svelte'));
+	const SharedPages = new Lazy(() => import('./SharedPagesDialog.svelte'));
+	const Palette = new Lazy(() => import('./CommandPalette.svelte'));
+	const Shortcuts = new Lazy(() => import('./ShortcutsDialog.svelte'));
+	const Reflection = new Lazy(() => import('./WeeklyReflection.svelte'));
+	const IncomingLink = new Lazy(() => import('./ShelfSheet.svelte'));
+	const AllShelves = new Lazy(() => import('./Shelves.svelte'));
+	const LogTime = new Lazy(() => import('./LogTimeDialog.svelte'));
+	const Block = new Lazy(() => import('./BlockSheet.svelte'));
+	const Today = new Lazy(() => import('./TodayView.svelte'));
+	const Calendar = new Lazy(() => import('./CalendarView.svelte'));
+	const Board = new Lazy(() => import('./BoardView.svelte'));
+	const Start = new Lazy(() => import('./CenterOut.svelte'));
+	const Editor = new Lazy(() => import('./SidePanel.svelte'));
+	const Slip = new Lazy(() => import('./TimerSlip.svelte'));
+
+	const parts: [Lazy<unknown>, () => boolean, () => void][] = [
+		[Presets, () => presetOpen, () => (presetOpen = false)],
+		[Guide, () => guideOpen, () => (guideOpen = false)],
+		[Import, () => importOpen, () => (importOpen = false)],
+		[Export, () => exportOpen, () => (exportOpen = false)],
+		[Duplicate, () => chart.duplicating, () => (chart.duplicating = false)],
+		[Share, () => shareOpen, () => (shareOpen = false)],
+		[Sync, () => syncOpen, () => (syncOpen = false)],
+		[SharedPages, () => sharesOpen, () => (sharesOpen = false)],
+		[Palette, () => paletteOpen, () => (paletteOpen = false)],
+		[Shortcuts, () => shortcutsOpen, () => (shortcutsOpen = false)],
+		[Reflection, () => chart.reflecting, () => (chart.reflecting = false)],
+		[IncomingLink, () => chart.pendingLink !== null, () => (chart.pendingLink = null)],
+		[AllShelves, () => chart.browsingShelves, () => (chart.browsingShelves = false)],
+		[LogTime, () => chart.loggingTime !== null, () => (chart.loggingTime = null)],
+		[Block, () => sheetPillar !== null, () => (sheetPillar = null)],
+		[Today, () => effectiveViewMode === 'today', () => {}],
+		[Calendar, () => effectiveViewMode === 'calendar', () => {}],
+		[Board, () => effectiveViewMode === 'board', () => {}],
+		[Start, () => showStartSheet, () => {}],
+		[Editor, () => effectiveViewMode === 'edit' || effectiveViewMode === 'split', () => {}],
+		[Slip, () => Boolean(chart.timer || chart.timerEnd), () => {}]
+	];
+	for (const [part, wanted, cancel] of parts) {
+		$effect.pre(() => {
+			if (!wanted()) return;
+			part.load().catch(() => {
+				cancel();
+				chart.say('That did not load. Check your connection and try again.');
+			});
+		});
+	}
+
 	function openBlock(blockIndex: number, _key?: string, cellIndex?: number): void {
 		if (blockIndex !== 4) {
 			sheetFocus = cellIndex ?? null;
@@ -289,6 +332,11 @@
 			sheetFocus = null;
 			sheetPillar = idx(cellIndex);
 		} else chart.jumpToKey('g');
+	}
+
+	async function keepBuilding(): Promise<void> {
+		const { presetWithMostMatchingPillars } = await import('$lib/chart/start');
+		morph(() => chart.openStartSheet(presetWithMostMatchingPillars(chart.data)));
 	}
 
 	function handleEditBlock(blockIndex: number, targetKey?: string): void {
@@ -867,20 +915,20 @@
 		</div>
 		{/if}
 
-		<PresetPicker bind:open={presetOpen} onapply={handleApplyPreset} />
-		<MethodGuide bind:open={guideOpen} />
-		<ImportDialog bind:open={importOpen} onapply={handleApplyImport} />
-		<ExportDialog bind:open={exportOpen} oncopytext={copyText} />
-		<DuplicateChart bind:open={chart.duplicating} />
-		<ShareDialog bind:open={shareOpen} data={incomingShare} onapply={handleApplyShare} />
-		<SyncDialog bind:open={syncOpen} bind:joining={syncJoining} />
-		<SharedPagesDialog bind:open={sharesOpen} />
-		<CommandPalette bind:open={paletteOpen} bind:query={paletteQuery} commands={paletteCommands} />
-		<ShortcutsDialog bind:open={shortcutsOpen} mod={modKey} desktop={!isMobile} />
-		<WeeklyReflection bind:open={chart.reflecting} />
-		<ShelfSheet />
-		<Shelves />
-		<LogTimeDialog />
+		{#if Presets.current}<Presets.current bind:open={presetOpen} onapply={handleApplyPreset} />{/if}
+		{#if Guide.current}<Guide.current bind:open={guideOpen} />{/if}
+		{#if Import.current}<Import.current bind:open={importOpen} onapply={handleApplyImport} />{/if}
+		{#if Export.current}<Export.current bind:open={exportOpen} oncopytext={copyText} />{/if}
+		{#if Duplicate.current}<Duplicate.current bind:open={chart.duplicating} />{/if}
+		{#if Share.current}<Share.current bind:open={shareOpen} data={incomingShare} onapply={handleApplyShare} />{/if}
+		{#if Sync.current}<Sync.current bind:open={syncOpen} bind:joining={syncJoining} />{/if}
+		{#if SharedPages.current}<SharedPages.current bind:open={sharesOpen} />{/if}
+		{#if Palette.current}<Palette.current bind:open={paletteOpen} bind:query={paletteQuery} commands={paletteCommands} />{/if}
+		{#if Shortcuts.current}<Shortcuts.current bind:open={shortcutsOpen} mod={modKey} desktop={!isMobile} />{/if}
+		{#if Reflection.current}<Reflection.current bind:open={chart.reflecting} />{/if}
+		{#if IncomingLink.current}<IncomingLink.current />{/if}
+		{#if AllShelves.current}<AllShelves.current />{/if}
+		{#if LogTime.current}<LogTime.current />{/if}
 	</header>
 
 	{#if effectiveViewMode !== 'board'}
@@ -908,7 +956,7 @@
 		<div class="chart-frame mx-auto mb-3.5 flex w-full items-center justify-between gap-3 print:hidden max-[900px]:mb-2.5">
 			{#if hasUnfinishedBlocks}
 				<div class="flex min-w-0 items-center gap-2.5">
-					<Button size="sm" variant="soft" onclick={() => morph(() => chart.openStartSheet(presetWithMostMatchingPillars(chart.data)))}>Keep building</Button>
+					<Button size="sm" variant="soft" onclick={keepBuilding}>Keep building</Button>
 					<span class="text-[0.84rem] text-muted tabular-nums">{completedBlocks} of 8 blocks written</span>
 				</div>
 			{:else}
@@ -954,17 +1002,19 @@
 				)}
 			>
 				{#if showStartSheet}
-					{#key chart.activeId}
-						<CenterOut
-							showGuideLink={hideHero}
-							class={hideHero ? 'mt-8 max-[900px]:mt-5' : undefined}
-							onopenguide={() => (guideOpen = true)}
-							ondraftinchat={helper.enabled ? () => helper.show('write', 'new') : undefined}
-						/>
-					{/key}
+					{#if Start.current}
+						{#key chart.activeId}
+							<Start.current
+								showGuideLink={hideHero}
+								class={hideHero ? 'mt-8 max-[900px]:mt-5' : undefined}
+								onopenguide={() => (guideOpen = true)}
+								ondraftinchat={helper.enabled ? () => helper.show('write', 'new') : undefined}
+							/>
+						{/key}
+					{/if}
 				{:else if effectiveViewMode === 'view'}
 					<MandalaGrid mode="view" onSelect={isMobile ? openBlock : selectBlock} onEdit={handleEditBlock} />
-					<BlockSheet bind:pillar={sheetPillar} focus={sheetFocus} />
+					{#if Block.current}<Block.current bind:pillar={sheetPillar} focus={sheetFocus} />{/if}
 				{:else}
 					<MandalaGrid mode={effectiveViewMode === 'split' ? 'split' : 'view'} onSelect={selectBlock} onEdit={handleEditBlock} />
 				{/if}
@@ -979,7 +1029,7 @@
 				)}
 			>
 				{#key chart.activeId}
-					<SidePanel alone={effectiveViewMode === 'edit'} />
+					{#if Editor.current}<Editor.current alone={effectiveViewMode === 'edit'} />{/if}
 				{/key}
 				<textarea
 					class={cn(
@@ -995,17 +1045,17 @@
 		{#if effectiveViewMode === 'today'}
 			<!-- Picks live in the view until "Start my day". Remount per chart, and per day, so they don't follow the switch. -->
 			{#key `${chart.activeId}:${chart.today}`}
-				<TodayView />
+				{#if Today.current}<Today.current />{/if}
 			{/key}
 		{/if}
 		{#if effectiveViewMode === 'calendar'}
 			{#key chart.today}
-				<CalendarView />
+				{#if Calendar.current}<Calendar.current />{/if}
 			{/key}
 		{/if}
 		{#if effectiveViewMode === 'board'}
 			{#key `${chart.activeId}:${chart.today}`}
-				<BoardView narrow={isMobile} />
+				{#if Board.current}<Board.current narrow={isMobile} />{/if}
 			{/key}
 		{/if}
 	</main>
@@ -1039,7 +1089,7 @@
 
 	<Dock label="Layout view mode" hideTabs={showStartSheet}>
 		{#snippet above()}
-			<TimerSlip />
+			{#if Slip.current}<Slip.current />{/if}
 		{/snippet}
 		<DockTab
 			icon="sun"

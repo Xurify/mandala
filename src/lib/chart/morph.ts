@@ -3,11 +3,16 @@ import { flushSync } from 'svelte';
 let inside = false;
 let queue: (() => void)[] | null = null;
 let active: ViewTransition | null = null;
-
+const holds = new Set<Promise<unknown>>();
 /**
  * The browser applies the change a frame later, after taking the before picture. A morph called inside that
  * change, or before it runs (a click that selects and then switches view), joins it, so it is one transition.
  */
+
+export function holdMorph(loading: Promise<unknown>): void {
+	if (inside) holds.add(loading);
+}
+
 export function morph(update: () => void, type?: string): ViewTransition | null {
 	if (inside) {
 		update();
@@ -26,7 +31,7 @@ export function morph(update: () => void, type?: string): ViewTransition | null 
 	// A frosted bar (the dock) is captured without what is behind it, so it reads as see-through. While
 	// marked, it is solid paper instead.
 	document.documentElement.dataset.morphing = '';
-	const run = () => {
+	const run = (): Promise<void> | void => {
 		const changes = queue ?? [];
 		queue = null;
 		inside = true;
@@ -37,6 +42,10 @@ export function morph(update: () => void, type?: string): ViewTransition | null 
 		} finally {
 			inside = false;
 		}
+		if (!holds.size) return;
+		const loading = [...holds];
+		holds.clear();
+		return Promise.allSettled(loading).then(() => flushSync());
 	};
 	const settle = (transition: ViewTransition): ViewTransition => {
 		void transition.finished.finally(() => {

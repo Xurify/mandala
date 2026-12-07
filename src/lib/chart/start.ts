@@ -20,9 +20,7 @@ export function resumeStep(data: ChartData): { step: StartStep; pillar: number |
 	return { step: anyActions ? 'overview' : 'pillars', pillar: null };
 }
 
-export function countCompletedBlocks(data: ChartData): number {
-	return data.pillars.filter((_, k) => isPillarNamed(data, k) && actionCount(data, k) === 8).length;
-}
+export { countCompletedBlocks } from './model.ts';
 
 export function nextUnfinishedPillar(data: ChartData, after = -1): number | null {
 	for (let step = 1; step <= 8; step++) {
