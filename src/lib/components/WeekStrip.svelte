@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { weekStrip } from '$lib/chart/helper';
+	import { weekStrip } from '$lib/chart/calendar';
 	import { HUES, type ChartData } from '$lib/chart/model';
 	import { cn } from './ui/cn';
 

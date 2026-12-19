@@ -1,50 +1,42 @@
 import { morph } from "./morph";
-import { applyChange, finish as finishAction, leftToday, moveCard as cardMove, reopen as reopenAction, type Change, type Lane } from "./board.ts";
 import type { Goal } from "./calendar.ts";
-import { newTool, opened, toolInChart } from "./tools";
+import { newTool, opened } from "./tools";
 import {
+  applyChange,
   blockOfK,
   blockOfKey,
   completedBy,
   emptyChart,
   exportText,
   filledCount,
+  finish as finishAction,
   getByKey,
   getDayLog,
   getMeta,
-  getWeekReflection,
   hasContent,
   idx,
   isActionId,
-  idOfKey,
   keyOf,
+  leftToday,
+  parseShare,
   pillarActivityLast7,
   progressMilestones,
-  reflectionWeekOf,
+  reopen as reopenAction,
   searchHits,
   setByKey,
   setMeta,
   todayKey,
-  weekHadTicks,
-  weekStartKey,
   wholeness,
   withNewIds,
   type ActionId,
   type ActionMeta,
   type ChartData,
   type DayLog,
+  type DoneChange,
   type Milestones,
-  type ReflectAt,
   type Ref,
-  type Session,
   type Share,
-  type Timer,
-  PASSIVE_WEIGHT,
-  parsePassiveWeight,
-  parseShare,
-  type SessionMode,
   type Tool,
-  type WeekReflection,
 } from "./model.ts";
 import { DEFAULT_ACCENT, type AccentId } from "./accent.ts";
 import { accentOf, applyAccent, applyTheme, saveAccent, saveTheme, themeOf, type AppTheme } from "./theme.ts";
@@ -84,25 +76,8 @@ import {
 } from "./toast.ts";
 import { publishChart, unpublishChart } from "./sync/publish.ts";
 import { pageText } from "./share.ts";
-import { DeviceSync } from "./sync/device.svelte.ts";
+import { AccountSync } from "./sync/device.svelte.ts";
 import { localChart, withCharts, type SyncedChart } from "./sync/plan.ts";
-import {
-  addSession,
-  BREAK_MINUTES,
-  formatMinutes,
-  isForgotten,
-  isOver,
-  sessionEndingAt,
-  sessionOf,
-  actionLabel,
-} from "./timer.ts";
-
-export type TimerEnd = {
-  id: number;
-  kind: "stopped" | "block" | "break";
-  action?: ActionId;
-  minutes: number;
-};
 
 const HELD_KEY = "mandala-held";
 import { exampleChart, isExampleChart } from "./example.ts";
@@ -120,7 +95,7 @@ import {
 } from "./backup.ts";
 
 export type { AppTheme } from "./theme.ts";
-export type ViewMode = "view" | "edit" | "split" | "today" | "calendar" | "board";
+export type ViewMode = "view" | "edit" | "split" | "today" | "calendar";
 export type ChartLayout = "view" | "edit" | "split";
 
 function isLayout(mode: ViewMode): mode is ChartLayout {
@@ -156,8 +131,7 @@ function loadInitialViewMode(): ViewMode {
       storedMode === "edit" ||
       storedMode === "split" ||
       storedMode === "today" ||
-      storedMode === "calendar" ||
-      storedMode === "board"
+      storedMode === "calendar"
     ) {
       return storedMode;
     }
@@ -219,24 +193,6 @@ function loadStartSheetState(): StartSheetState | null {
 
 const SHARE_STATE_KEY = "mandala-share-state-v1";
 const SHARE_SECRETS_KEY = "mandala-share-secrets-v1";
-const REFLECT_KEY = "mandala_reflect";
-
-function loadInitialReflectAt(): ReflectAt {
-  const fallback: ReflectAt = { day: 0, hour: 18 };
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(REFLECT_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<ReflectAt>;
-    const day = Number(parsed.day);
-    const hour = Number(parsed.hour);
-    if (!Number.isInteger(day) || day < 0 || day > 6) return fallback;
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23) return fallback;
-    return { day, hour };
-  } catch {
-    return fallback;
-  }
-}
 /** How long typing pauses before a line that made something whole counts as written. */
 const HOLD_MS = 1400;
 
@@ -288,7 +244,7 @@ export class ChartStore {
   backupLastAt = $state<number | null>(null);
   #backupWarned = false;
 
-  sync = new DeviceSync({
+  sync = new AccountSync({
     library: () => {
       const unsaved = this.#saveTimer !== null || JSON.stringify(activeRecord(this.#library).data) !== JSON.stringify(this.data);
       if (unsaved) this.saveNow();
@@ -354,7 +310,6 @@ export class ChartStore {
   );
   todayLog: DayLog = $derived(getDayLog(this.data, this.today));
   pillarActivity: number[] = $derived(pillarActivityLast7(this.data));
-  reflecting = $state(false);
   selecting = $state(false);
   browsingShelves = $state(false);
   duplicating = $state(false);
@@ -366,26 +321,6 @@ export class ChartStore {
   );
   #landedTimer: ReturnType<typeof setTimeout> | null = null;
   #held: { done: { pillars: number[]; chart: boolean }; timer: ReturnType<typeof setTimeout> } | null = null;
-
-  /** Now, as of the last time anything asked. A page left open overnight still sees the new offer. */
-  #clockTick = $state(Date.now());
-  reflectAt: ReflectAt = $state(loadInitialReflectAt());
-  reflectionWeek: string = $derived(reflectionWeekOf(this.reflectAt, new Date(this.#clockTick)));
-  weekReflectionDue: boolean = $derived.by(() => {
-    if (typeof window === "undefined") return false;
-    const weekKey = this.reflectionWeek;
-    const reflection = getWeekReflection(this.data, weekKey);
-    if (reflection.dismissed || reflection.savedAt) return false;
-    return weekHadTicks(this.data, weekKey);
-  });
-
-  setReflectAt(patch: Partial<ReflectAt>): void {
-    this.reflectAt = { ...this.reflectAt, ...patch };
-    this.#clockTick = Date.now();
-    try {
-      localStorage.setItem(REFLECT_KEY, JSON.stringify(this.reflectAt));
-    } catch {}
-  }
 
   load(): void {
     this.#watchStorage();
@@ -459,8 +394,6 @@ export class ChartStore {
     this.sel = 4;
     this.query = "";
     this.focusedKey = null;
-    this.timerEnd = null;
-    this.loggingTime = null;
   }
 
   #flush(): boolean {
@@ -634,7 +567,6 @@ export class ChartStore {
     if (this.#watchingDay || typeof window === "undefined") return;
     this.#watchingDay = true;
     const roll = (): void => {
-      this.#clockTick = Date.now();
       const now = todayKey();
       if (now !== this.today) this.today = now;
     };
@@ -711,9 +643,7 @@ export class ChartStore {
     this.slips = this.slips.filter((slip) => slip.id !== front.id);
     const tools = ids.filter((id) => this.#removedTools.has(id));
     for (const token of tools) this.#restoreTool(token);
-    const time = ids.filter((id) => this.#removedTime.has(id));
-    for (const token of time) this.#restoreTime(token);
-    this.restoreCharts(ids.filter((id) => !tools.includes(id) && !time.includes(id)));
+    this.restoreCharts(ids.filter((id) => !tools.includes(id)));
   }
 
   holdToasts(held: boolean): void {
@@ -827,15 +757,9 @@ export class ChartStore {
     this.query = value;
   }
 
-  /**
-   * `quiet` when the caller says what happened itself, as Bindu's moment does: the ring still plays, and
-   * lines landing together make one moment at once. A typed line waits for the pen to lift instead.
-   */
   setText(key: string, value: string, quiet = false): void {
     const before = wholeness(this.data);
-    const was = getByKey(this.data, key).trim();
     setByKey(this.data, key, value);
-    if (value.trim() && value.trim() !== was) this.#noteWritten(key);
     this.save();
     if (key === "g") this.#applySavedGoalFit();
     const after = wholeness(this.data);
@@ -845,14 +769,6 @@ export class ChartStore {
       return;
     }
     this.#hold(done, after);
-  }
-
-  #noteWritten(key: string): void {
-    const id = isActionId(key) ? key : idOfKey(this.data, key);
-    if (!id) return;
-    const existing = this.data.days?.[this.today] ?? { focus: [], checked: [] };
-    if (existing.wrote?.includes(id)) return;
-    this.data.days = { ...this.data.days, [this.today]: { ...existing, wrote: [...(existing.wrote ?? []), id] } };
   }
 
   #hold(done: { pillars: number[]; chart: boolean }, now: { pillars: boolean[]; chart: boolean }): void {
@@ -922,211 +838,17 @@ export class ChartStore {
     this.#apply(reopenAction(this.data, id, this.today));
   }
 
-  moveCard(id: ActionId, lane: Lane, index: number): boolean {
-    const change = cardMove(this.data, id, lane, index, this.today);
-    if (!change) return false;
-    const timer = this.data.timer;
-    const wasToday = timer?.action === id && getDayLog(this.data, this.today).focus.includes(id);
-    this.#apply(change);
-    if (wasToday && timer && !getDayLog(this.data, this.today).focus.includes(id)) {
-      const stopped = this.#timerOff(timer, id);
-      this.data = { ...this.data };
-      this.save();
-      this.say(stopped);
-    }
-    return true;
-  }
-
-  #apply(change: Change): void {
+  #apply(change: DoneChange): void {
     if (!applyChange(this.data, change)) return;
     this.data = { ...this.data };
     this.save();
   }
 
-  /**
-   * `replaced`: Bindu swapped the whole list, so the old picks were not taken off by hand. Returns what happened to a
-   * stopwatch on an action taken off today, which it has already said.
-   */
-  setFocus(dateKey: string, ids: ActionId[], replaced = false): string | null {
+  setFocus(dateKey: string, ids: ActionId[]): void {
     if (!this.data.days) this.data.days = {};
     const existing = this.data.days[dateKey] ?? { focus: [], checked: [] };
-    const removed = replaced ? [] : existing.focus.filter((id) => !ids.includes(id));
-    const dropped = [...(existing.dropped ?? []).filter((id) => !ids.includes(id)), ...removed];
-    const log: DayLog = { ...existing, focus: ids, started: true, dropped: dropped.length > 0 ? [...new Set(dropped)] : undefined };
-    this.data.days[dateKey] = log;
-    const timer = this.data.timer;
-    const stopped = dateKey === this.today && timer?.action && existing.focus.includes(timer.action) && !ids.includes(timer.action) ? this.#timerOff(timer, timer.action) : null;
+    this.data.days[dateKey] = { ...existing, focus: ids, started: true };
     this.data = { ...this.data };
-    this.save();
-    if (stopped) this.say(stopped);
-    return stopped;
-  }
-
-  /** As switching to another action does: the minutes so far are kept, unless it was left on for hours. */
-  #timerOff(timer: Timer, action: ActionId): string {
-    const now = Date.now();
-    const label = actionLabel(this.data, action);
-    const logged = isForgotten(timer, now) ? null : this.#logTimer(timer, now);
-    delete this.data.timer;
-    this.timerEnd = null;
-    if (isForgotten(timer, now)) return `The stopwatch on ${label} ran for hours, so it was not logged.`;
-    return logged ? `Logged ${formatMinutes(logged.minutes)} on ${label}.` : `Stopped the stopwatch on ${label}.`;
-  }
-
-  declineToday(ids: ActionId[]): void {
-    if (ids.length === 0) return;
-    if (!this.data.days) this.data.days = {};
-    const dateKey = this.today;
-    const existing = this.data.days[dateKey] ?? { focus: [], checked: [] };
-    this.data.days[dateKey] = { ...existing, declined: [...new Set([...(existing.declined ?? []), ...ids])] };
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  noteShown(signature: string): void {
-    if (!this.data.days) this.data.days = {};
-    const dateKey = this.today;
-    const existing = this.data.days[dateKey] ?? { focus: [], checked: [] };
-    if (existing.shown?.includes(signature)) return;
-    this.data.days[dateKey] = { ...existing, shown: [...(existing.shown ?? []), signature] };
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  timer: Timer | null = $derived(this.data.timer ?? null);
-  timerEnd = $state<TimerEnd | null>(null);
-  loggingTime = $state<{ action: ActionId; forgotten?: Timer } | null>(null);
-  #endSeq = 1;
-
-  startTimer(action: ActionId, length?: number, link?: string): void {
-    const now = Date.now();
-    const previous = this.data.timer;
-    if (previous?.action) {
-      if (isForgotten(previous, now)) {
-        this.say(`The stopwatch on ${actionLabel(this.data, previous.action)} ran for hours, so it was not logged.`);
-      } else {
-        const logged = this.#logTimer(previous, now);
-        if (logged) this.say(`Logged ${formatMinutes(logged.minutes)} on ${actionLabel(this.data, previous.action)}.`);
-      }
-    }
-    this.data.timer = { action, since: now, ...(length ? { length } : {}), ...(link ? { link } : {}) };
-    this.timerEnd = null;
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  startBreak(minutes = BREAK_MINUTES): void {
-    this.data.timer = { since: Date.now(), length: minutes };
-    this.timerEnd = null;
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  stopTimer(): void {
-    const timer = this.data.timer;
-    if (!timer) return;
-    const now = Date.now();
-    if (timer.action && isForgotten(timer, now)) {
-      this.loggingTime = { action: timer.action, forgotten: timer };
-      return;
-    }
-    const logged = this.#logTimer(timer, now);
-    this.#clearTimer();
-    this.timerEnd = timer.action ? { id: this.#endSeq++, kind: "stopped", action: timer.action, minutes: logged?.minutes ?? 0 } : null;
-  }
-
-  finishTimer(): TimerEnd | null {
-    const timer = this.data.timer;
-    const now = Date.now();
-    if (!timer || !isOver(timer, now)) return null;
-    const logged = this.#logTimer(timer, now);
-    this.#clearTimer();
-    this.timerEnd = { id: this.#endSeq++, kind: timer.action ? "block" : "break", action: timer.action, minutes: logged?.minutes ?? timer.length ?? 0 };
-    return this.timerEnd;
-  }
-
-  dismissTimerEnd(): void {
-    this.timerEnd = null;
-  }
-
-  discardTimer(): void {
-    if (!this.data.timer) return;
-    this.loggingTime = null;
-    this.#clearTimer();
-  }
-
-  logTime(action: ActionId, minutes: number, link?: string, mode?: SessionMode): void {
-    const forgotten = this.loggingTime?.forgotten;
-    if (forgotten && this.data.timer?.since === forgotten.since) {
-      this.#logTimer(forgotten, Date.now(), minutes, link ?? forgotten.link);
-      this.#clearTimer();
-    } else {
-      const { dateKey, session } = sessionEndingAt(action, minutes, new Date(), link, mode);
-      addSession(this.data, dateKey, session);
-      this.data = { ...this.data };
-      this.save();
-    }
-    this.loggingTime = null;
-    const tool = link ? toolInChart(this.data, link)?.tool : null;
-    const on = tool ? ` on “${tool.title}” (${actionLabel(this.data, action)})` : ` on ${actionLabel(this.data, action)}`;
-    this.say(`Logged ${formatMinutes(minutes)}${mode === 'passive' && !forgotten ? ' passive' : ''}${on}.`);
-  }
-
-  #removedTime = new Map<string, { chartId: string; dateKey: string; sessions: Session[] }>();
-  #timeSeq = 1;
-
-  removeTime(dateKey: string, action: ActionId, session?: Session): void {
-    const log = this.data.days?.[dateKey];
-    const all = log?.sessions ?? [];
-    let matched = false;
-    const removed: Session[] = [];
-    const rest = all.filter((entry) => {
-      if (entry.action !== action) return true;
-      if (session && (matched || entry.at !== session.at || entry.minutes !== session.minutes)) return true;
-      matched = true;
-      removed.push(entry);
-      return false;
-    });
-    if (!log || removed.length === 0) return;
-    this.data.days![dateKey] = { ...log, sessions: rest.length > 0 ? rest : undefined };
-    this.data = { ...this.data };
-    this.save();
-    const token = `time:${this.#timeSeq++}`;
-    this.#removedTime.set(token, { chartId: this.#library.activeId, dateKey, sessions: removed });
-    const minutes = removed.reduce((sum, entry) => sum + entry.minutes, 0);
-    this.#place({ key: token, kicker: "Removed", subject: `${formatMinutes(minutes)} on ${actionLabel(this.data, action)}`, undo: [token] });
-  }
-
-  #restoreTime(token: string): void {
-    const removed = this.#removedTime.get(token);
-    this.#removedTime.delete(token);
-    if (!removed || removed.chartId !== this.#library.activeId) return;
-    for (const session of removed.sessions) addSession(this.data, removed.dateKey, session);
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  setPassiveWeight(weight: number): void {
-    if (parsePassiveWeight(weight) === undefined) return;
-    if (weight === PASSIVE_WEIGHT) {
-      const { passiveWeight: _passiveWeight, ...rest } = this.data;
-      this.data = rest;
-    } else {
-      this.data = { ...this.data, passiveWeight: weight };
-    }
-    this.save();
-  }
-
-  #logTimer(timer: Timer, now: number, minutes?: number, link?: string): { minutes: number } | null {
-    const logged = sessionOf(link ? { ...timer, link } : timer, now, minutes);
-    if (!logged) return null;
-    addSession(this.data, logged.dateKey, logged.session);
-    return logged.session;
-  }
-
-  #clearTimer(): void {
-    const { timer: _timer, ...rest } = this.data;
-    this.data = rest;
     this.save();
   }
 
@@ -1235,27 +957,6 @@ export class ChartStore {
       ...this.data,
       tools: { ...this.data.tools, [key]: list.map((tool) => (tool.id === id ? change(tool) : tool)) },
     };
-    this.save();
-  }
-
-  saveWeekReflection(
-    weekKey: string,
-    patch: Partial<{ note: string }>,
-  ): void {
-    if (!this.data.weeks) this.data.weeks = {};
-    const existing = getWeekReflection(this.data, weekKey);
-    const week: WeekReflection = { ...existing, ...patch, savedAt: todayKey() };
-    this.data.weeks[weekKey] = week;
-    this.data = { ...this.data };
-    this.save();
-  }
-
-  dismissWeekNotice(weekKey: string): void {
-    if (!this.data.weeks) this.data.weeks = {};
-    const existing = getWeekReflection(this.data, weekKey);
-    const week: WeekReflection = { ...existing, dismissed: true };
-    this.data.weeks[weekKey] = week;
-    this.data = { ...this.data };
     this.save();
   }
 
@@ -1406,7 +1107,7 @@ export class ChartStore {
     this.select(blockOfKey(key));
     this.face = "actions";
     this.focusedKey = key;
-    if (this.viewMode === "view" || this.viewMode === "today" || this.viewMode === "calendar" || this.viewMode === "board") {
+    if (this.viewMode === "view" || this.viewMode === "today" || this.viewMode === "calendar") {
       this.setViewMode("edit");
     }
   }
@@ -1419,7 +1120,7 @@ export class ChartStore {
     this.selectPillar(pillarIndex);
     this.face = "shelf";
     this.shelfTool = toolId;
-    if (this.viewMode === "view" || this.viewMode === "today" || this.viewMode === "calendar" || this.viewMode === "board") {
+    if (this.viewMode === "view" || this.viewMode === "today" || this.viewMode === "calendar") {
       this.setViewMode("edit");
     }
   }

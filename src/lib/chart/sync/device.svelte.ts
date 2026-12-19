@@ -1,21 +1,27 @@
+import type { ConvexClient } from 'convex/browser';
 import type { ChartLibrary } from '../library.ts';
-import { newSyncKey, normalizeSyncKey, syncSecrets, type SyncSecrets } from './key.ts';
+import { parseChart } from '../model.ts';
+import {
+	createBrowserAuthClient,
+	createHttpClient,
+	createRealtimeClient,
+	isConvexConfigured,
+	refs,
+	type AuthProviders,
+	type AuthUser,
+	type RemoteChartRow
+} from './convex.ts';
 import { localChart, planChart, planSync, sumOf, withCharts, type Bases, type Push, type RemoteRow, type SyncedChart } from './plan.ts';
-import { listRows, putRow, seal, SyncError, unseal, type SyncFailure } from './remote.ts';
 
-export const SYNC_KEY = 'mandala-sync-key';
-export const SYNC_STATE = 'mandala-sync-v2';
+export const SYNC_STATE = 'mandala-sync-v3';
 
 const LOCK = 'mandala-sync';
-/** Server instances keep their own clocks, so a row can land a little behind one already read. */
-const OVERLAP_MS = 120_000;
-const EVERY_MS = 45_000;
-const AFTER_EDIT_MS = 2_000;
+const AFTER_EDIT_MS = 1_200;
 const TRIES = 4;
 
-export type SyncStatus = 'off' | 'syncing' | 'synced' | SyncFailure;
+export type SyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'error' | 'unavailable';
 
-type State = { room: string; cursor: number; bases: Bases };
+type State = { userId: string; bases: Bases };
 
 export interface SyncHost {
 	/** The library with this tab's edits written in. */
@@ -25,162 +31,275 @@ export interface SyncHost {
 	copied(copies: readonly SyncedChart[]): void;
 }
 
+function toRemoteRow(row: RemoteChartRow): RemoteRow | null {
+	if (row.data === null) return { id: row.id, at: row.at, chart: null };
+	const parsed = parseChart(row.data);
+	if (!parsed) return null;
+	return {
+		id: row.id,
+		at: row.at,
+		chart: {
+			id: row.id,
+			updatedAt: row.updatedAt,
+			...(row.deletedAt === undefined ? {} : { deletedAt: row.deletedAt }),
+			data: parsed
+		}
+	};
+}
+
 /**
- * Keeps every chart the same on each device that holds the key: on opening, on coming back to the tab, on
- * reconnecting, shortly after an edit, and every so often while the page is in view. One tab at a time runs a
- * round, and every round starts from what storage holds, so tabs never undo each other.
+ * Account-backed real-time sync via Convex + Better Auth. Charts always live in localStorage first; signing in
+ * opens a live subscription to the person's Convex rows and reconciles changes with last-write-wins + copies.
  */
-export class DeviceSync {
-	key = $state<string | null>(null);
+export class AccountSync {
+	configured = isConvexConfigured();
+	user = $state<AuthUser | null>(null);
+	providers = $state<AuthProviders>({ google: false, github: false });
 	status = $state<SyncStatus>('off');
 	lastAt = $state<number | null>(null);
 	problem = $state('');
+	busy = $state(false);
 
 	#host: SyncHost;
-	#secrets: { key: string; secrets: Promise<SyncSecrets> } | null = null;
+	#client: ConvexClient | null = null;
+	#auth: Awaited<ReturnType<typeof createBrowserAuthClient>> | null = null;
+	#unsubscribe: (() => void) | null = null;
+	#latestRows: RemoteChartRow[] | null = null;
 	#running = false;
 	#again = false;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#started = false;
-	/** Set when the server asked to wait; rounds asked for sooner run when it ends. */
-	#pauseUntil = 0;
 
 	constructor(host: SyncHost) {
 		this.#host = host;
 	}
 
 	start(): void {
-		this.key = readKey();
-		this.status = this.key ? 'syncing' : 'off';
 		if (this.#started || typeof window === 'undefined') return;
 		this.#started = true;
-		document.addEventListener('visibilitychange', () => this.soon(0));
+		if (!this.configured) {
+			this.status = 'off';
+			return;
+		}
 		window.addEventListener('online', () => this.soon(0));
-		window.addEventListener('storage', (event) => {
-			if (event.key !== SYNC_KEY) return;
-			this.key = readKey();
-			this.status = this.key ? 'syncing' : 'off';
-			this.soon(0);
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState === 'visible' && this.user) this.soon(0);
 		});
-		setInterval(() => {
-			if (document.visibilityState === 'visible') this.soon(0);
-		}, EVERY_MS);
-		this.soon(0);
+		void this.#bootstrap();
 	}
 
-	/** A new key for this device, and every chart on it goes up. */
-	turnOn(): string {
-		const key = newSyncKey();
-		this.#use(key);
-		return key;
+	async refreshProviders(): Promise<void> {
+		if (!this.configured) return;
+		try {
+			const http = await createHttpClient();
+			this.providers = await http.query(refs.authProviders, {});
+		} catch {}
 	}
 
-	/** Joins the charts another device keeps under `typed`. False when it is not a key. */
-	join(typed: string): boolean {
-		const key = normalizeSyncKey(typed);
-		if (!key) return false;
-		this.#use(key);
-		return true;
+	async signInEmail(email: string, password: string): Promise<string | null> {
+		if (!this.configured) return 'Convex is not configured yet.';
+		this.busy = true;
+		try {
+			const auth = await this.#getAuth();
+			const result = await auth.signIn.email({ email: email.trim(), password });
+			if (result.error) return result.error.message ?? 'Could not sign in.';
+			await this.#loadSession();
+			return null;
+		} catch (error) {
+			return error instanceof Error ? error.message : 'Could not sign in.';
+		} finally {
+			this.busy = false;
+		}
 	}
 
-	/** This device stops. Its charts stay, and so does the copy the other devices keep. */
-	turnOff(): void {
-		writeKey(null);
+	async signUpEmail(name: string, email: string, password: string): Promise<string | null> {
+		if (!this.configured) return 'Convex is not configured yet.';
+		this.busy = true;
+		try {
+			const auth = await this.#getAuth();
+			const trimmedEmail = email.trim();
+			const displayName = name.trim() || trimmedEmail.split('@')[0] || 'Mandala user';
+			const result = await auth.signUp.email({ name: displayName, email: trimmedEmail, password });
+			if (result.error) return result.error.message ?? 'Could not create account.';
+			await this.#loadSession();
+			return null;
+		} catch (error) {
+			return error instanceof Error ? error.message : 'Could not create account.';
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	async signInSocial(provider: 'google' | 'github'): Promise<string | null> {
+		if (!this.configured) return 'Convex is not configured yet.';
+		this.busy = true;
+		try {
+			const auth = await this.#getAuth();
+			const result = await auth.signIn.social({
+				provider,
+				callbackURL: typeof window === 'undefined' ? '/' : window.location.href
+			});
+			if (result.error) return result.error.message ?? `Could not sign in with ${provider}.`;
+			return null;
+		} catch (error) {
+			return error instanceof Error ? error.message : `Could not sign in with ${provider}.`;
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	async signOut(): Promise<void> {
+		this.busy = true;
+		try {
+			if (this.#auth) await this.#auth.signOut();
+		} catch {}
+		this.#teardown();
 		try {
 			localStorage.removeItem(SYNC_STATE);
 		} catch {}
-		this.key = null;
+		this.user = null;
 		this.status = 'off';
 		this.problem = '';
 		this.lastAt = null;
+		this.busy = false;
 	}
 
 	soon(delay = AFTER_EDIT_MS): void {
-		if (!this.key) return;
+		if (!this.user) return;
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = setTimeout(() => {
 			this.#timer = null;
 			void this.now();
-		}, Math.max(delay, this.#pauseUntil - Date.now()));
+		}, delay);
 	}
 
 	async now(): Promise<void> {
-		if (!this.key) return;
+		if (!this.user || !this.#client) return;
+		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+			this.status = 'offline';
+			return;
+		}
 		if (this.#running) {
 			this.#again = true;
 			return;
 		}
 		this.#running = true;
 		this.status = 'syncing';
-		const key = this.key;
+		const userId = this.user.id;
 		try {
-			await withLock(() => this.#round(key));
-			if (this.key !== key) return;
+			await withLock(() => this.#round(userId));
+			if (this.user?.id !== userId) return;
 			this.status = 'synced';
 			this.problem = '';
 			this.lastAt = Date.now();
 		} catch (error) {
-			if (this.key !== key) return;
-			this.status = error instanceof SyncError ? error.kind : 'error';
-			this.problem = error instanceof Error ? error.message : '';
-			if (error instanceof SyncError && error.retryAfter) this.#pauseUntil = Date.now() + error.retryAfter * 1000;
+			if (this.user?.id !== userId) return;
+			this.status = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error';
+			this.problem = error instanceof Error ? error.message : 'Could not sync right now.';
 		} finally {
 			this.#running = false;
-			if (this.#again || this.status === 'limited') {
+			if (this.#again) {
 				this.#again = false;
-				this.soon(500);
+				this.soon(300);
 			}
 		}
 	}
 
-	#use(key: string): void {
-		writeKey(key);
+	async #bootstrap(): Promise<void> {
+		void this.refreshProviders();
+		await this.#loadSession();
+	}
+
+	async #getAuth() {
+		this.#auth ??= await createBrowserAuthClient();
+		return this.#auth;
+	}
+
+	async #loadSession(): Promise<void> {
+		if (!this.configured) return;
 		try {
-			localStorage.removeItem(SYNC_STATE);
-		} catch {}
-		this.key = key;
-		this.problem = '';
-		this.lastAt = null;
-		void this.now();
-	}
-
-	#secretsFor(key: string): Promise<SyncSecrets> {
-		if (this.#secrets?.key !== key) this.#secrets = { key, secrets: syncSecrets(key) };
-		return this.#secrets.secrets;
-	}
-
-	async #round(key: string): Promise<void> {
-		const secrets = await this.#secretsFor(key);
-		const state = readState(secrets.room);
-		const sealed = await listRows(secrets.room, Math.max(0, state.cursor - OVERLAP_MS));
-		const rows: RemoteRow[] = [];
-		let cursor = state.cursor;
-		let unread = Infinity;
-		for (const row of sealed) {
-			const open = await unseal(secrets.seal, row);
-			if (open) rows.push(open);
-			else unread = Math.min(unread, row.at);
-			cursor = Math.max(cursor, row.at);
+			const auth = await this.#getAuth();
+			const { data } = await auth.getSession();
+			const user = data?.user;
+			if (!user) {
+				this.#teardown();
+				this.user = null;
+				this.status = 'off';
+				return;
+			}
+			const nextUser: AuthUser = { id: user.id, email: user.email, name: user.name };
+			const changed = this.user?.id !== nextUser.id;
+			this.user = nextUser;
+			if (changed || !this.#client) await this.#connect(nextUser.id);
+		} catch {
+			if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+				this.status = 'offline';
+			}
 		}
-		if (this.key !== key) return;
+	}
+
+	async #connect(userId: string): Promise<void> {
+		this.#teardown();
+		const auth = await this.#getAuth();
+		const client = await createRealtimeClient();
+		client.setAuth(async () => {
+			try {
+				const result = await auth.convex.token({ fetchOptions: { throw: false } });
+				return result.data?.token ?? null;
+			} catch {
+				return null;
+			}
+		});
+		this.#client = client;
+		this.status = 'syncing';
+		this.#unsubscribe = client.onUpdate(refs.chartsList, {}, (rows) => {
+			if (this.user?.id !== userId) return;
+			this.#latestRows = rows;
+			this.soon(0);
+		});
+	}
+
+	#teardown(): void {
+		if (this.#timer) {
+			clearTimeout(this.#timer);
+			this.#timer = null;
+		}
+		this.#unsubscribe?.();
+		this.#unsubscribe = null;
+		void this.#client?.close();
+		this.#client = null;
+		this.#latestRows = null;
+	}
+
+	async #round(userId: string): Promise<void> {
+		const client = this.#client;
+		if (!client) return;
+		const rawRows = this.#latestRows ?? (await client.query(refs.chartsList, {}));
+		if (this.user?.id !== userId) return;
+		const rows = rawRows.map(toRemoteRow).filter((row): row is RemoteRow => row !== null);
+		const state = readState(userId);
 		const from = this.#host.library();
 		const plan = planSync(from, state.bases, rows);
 		if (plan.changed.length > 0) this.#host.adopt(plan.library, from, plan.changed);
 		if (plan.copies.length > 0) this.#host.copied(plan.copies);
 		state.bases = plan.bases;
-		// A row this version cannot read is asked for again next time, in case an update can.
-		state.cursor = Math.min(cursor, unread - 1);
 		writeState(state);
-		for (const push of plan.push) await this.#send(push, state, secrets, key);
+		for (const push of plan.push) await this.#send(push, state, userId);
 	}
 
-	/** One chart up. When another device wrote first, the chart is planned again against its row. */
-	async #send(first: Push, state: State, secrets: SyncSecrets, key: string): Promise<void> {
+	async #send(first: Push, state: State, userId: string): Promise<void> {
+		const client = this.#client;
+		if (!client) return;
 		let push: Push | undefined = first;
 		for (let attempt = 0; push && attempt < TRIES; attempt++) {
-			if (this.key !== key) return;
-			const data = push.chart ? await seal(secrets.seal, push.chart) : null;
-			const written = await putRow(secrets.room, push.id, data, push.expected);
+			if (this.user?.id !== userId) return;
+			const written = await client.mutation(refs.chartsUpsert, {
+				id: push.id,
+				updatedAt: push.chart?.updatedAt ?? Date.now(),
+				...(push.chart?.deletedAt === undefined ? {} : { deletedAt: push.chart.deletedAt }),
+				data: push.chart ? JSON.stringify(push.chart.data) : null,
+				expected: push.expected
+			});
 			if (written.ok) {
 				state.bases[push.id] = { at: written.at, sum: sumOf(push.chart) };
 				writeState(state);
@@ -190,7 +309,7 @@ export class DeviceSync {
 				push = { ...push, expected: null };
 				continue;
 			}
-			const row = await unseal(secrets.seal, written.row);
+			const row = toRemoteRow(written.row);
 			if (!row) return;
 			const from = this.#host.library();
 			const plan = planChart(push.id, localChart(from, push.id), state.bases[push.id], row);
@@ -200,7 +319,7 @@ export class DeviceSync {
 			writeState(state);
 			push = plan.push;
 		}
-		if (push) throw new SyncError('error', 'Another device kept saving the same chart. Trying again soon.');
+		if (push) throw new Error('Another device kept saving the same chart. Trying again soon.');
 	}
 }
 
@@ -209,27 +328,12 @@ async function withLock(run: () => Promise<void>): Promise<void> {
 	else await run();
 }
 
-function readKey(): string | null {
-	try {
-		return normalizeSyncKey(localStorage.getItem(SYNC_KEY) ?? '');
-	} catch {
-		return null;
-	}
-}
-
-function writeKey(key: string | null): void {
-	try {
-		if (key) localStorage.setItem(SYNC_KEY, key);
-		else localStorage.removeItem(SYNC_KEY);
-	} catch {}
-}
-
-function readState(room: string): State {
+function readState(userId: string): State {
 	try {
 		const parsed = JSON.parse(localStorage.getItem(SYNC_STATE) ?? 'null') as State | null;
-		if (parsed?.room === room && typeof parsed.cursor === 'number' && parsed.bases) return parsed;
+		if (parsed?.userId === userId && parsed.bases) return parsed;
 	} catch {}
-	return { room, cursor: 0, bases: {} };
+	return { userId, bases: {} };
 }
 
 function writeState(state: State): void {

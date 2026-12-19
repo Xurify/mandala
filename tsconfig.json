@@ -11,10 +11,9 @@
 		"sourceMap": true,
 		"strict": true,
 		"moduleResolution": "bundler",
-		// @cloudflare/workers-types is global; only the sync worker (sync/tsconfig.json) wants it.
-		"types": []
+		"types": ["node"]
 	},
-	"exclude": ["sync"]
+	"exclude": ["sync", "convex"]
 	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
 	// except $lib which is handled by https://svelte.dev/docs/kit/configuration#files
 	//

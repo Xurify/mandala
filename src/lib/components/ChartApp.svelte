@@ -3,7 +3,6 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { chart } from '$lib/chart/chart.svelte';
-	import { agentTarget, helper } from '$lib/chart/helper.svelte';
 	import {
 		blockOfKey,
 		countCompletedBlocks,
@@ -20,13 +19,10 @@
 	import { applyAccent, applyTheme } from '$lib/chart/theme';
 	import type { Preset } from '$lib/chart/presets';
 	import { decodeChartShare, isShareHash } from '$lib/chart/share';
-	import { normalizeSyncKey } from '$lib/chart/sync/key';
 	import { supportsDirectoryPicker } from '$lib/chart/backup';
 	import { fromOutside, isApplePlatform, modifierLabel } from '$lib/chart/shortcuts';
 	import Wordmark from './Wordmark.svelte';
 	import ChartSwitcher from './ChartSwitcher.svelte';
-	import Helper from './Helper.svelte';
-	import HelperFace from './HelperFace.svelte';
 	import MandalaGrid from './MandalaGrid.svelte';
 	import ProgressRing from './ProgressRing.svelte';
 	import CalendarScope from './CalendarScope.svelte';
@@ -35,7 +31,7 @@
 	import { linkIn, shelfOf } from '$lib/chart/tools';
 	import Icon from './Icon.svelte';
 	import { cn } from './ui/cn';
-	import { fieldInk, iconButton } from './ui/styles';
+	import { fieldInk } from './ui/styles';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
 	import IconButton from './ui/IconButton.svelte';
@@ -74,7 +70,6 @@
 	let shareOpen = $state(false);
 	let incomingShare = $state<ChartData | null>(null);
 	let syncOpen = $state(false);
-	let syncJoining = $state<string | null>(null);
 	let sharesOpen = $state(false);
 	let paletteOpen = $state(false);
 	let moreOpen = $state(false);
@@ -89,7 +84,7 @@
 	const effectiveViewMode = $derived(
 		isMobile && chart.viewMode === 'split' ? 'edit' : chart.viewMode
 	);
-	const offChart = $derived(effectiveViewMode === 'today' || effectiveViewMode === 'calendar' || effectiveViewMode === 'board');
+	const offChart = $derived(effectiveViewMode === 'today' || effectiveViewMode === 'calendar');
 	const showStartSheet = $derived(effectiveViewMode === 'view' && (!chart.dirty || chart.inStartSheet));
 	const completedBlocks = $derived(countCompletedBlocks(chart.data));
 	const hasUnfinishedBlocks = $derived(Boolean(chart.data.goal.trim()) && completedBlocks < 8);
@@ -100,11 +95,6 @@
 		...(isMobile ? [] : [{ value: 'split', label: 'Split', title: 'Chart and editor side by side (S)' }])
 	]);
 	const searching = $derived(chart.query.trim() !== '');
-
-	$effect(() => {
-		const chartId = chart.activeId;
-		untrack(() => helper.follow(chartId));
-	});
 
 	async function openDemo(id: string): Promise<void> {
 		const { DEMOS, demoSetup, isDemoId } = await import('$lib/chart/demos');
@@ -122,14 +112,10 @@
 		if (setup.focus) chart.jumpToKey(setup.focus);
 		const open = setup.open;
 		if (!open) return;
-		// After the chart switch has settled, so Bindu does not start over on the new chart's first page.
 		setTimeout(() => {
-			if ('reflection' in open) chart.reflecting = true;
-			else if ('select' in open) chart.selecting = true;
+			if ('select' in open) chart.selecting = true;
 			else if ('shares' in open) sharesOpen = true;
-			else if ('agent' in open) void import('$lib/chart/webmcp').then(({ agentTools }) => agentTools(agentTarget).find((tool) => tool.name === open.agent.tool)?.execute(open.agent.input(chart.data)));
-			else if (open.bindu === 'home') helper.show();
-			else helper.show('write', open.bindu === 'write-fill' ? 'fill' : open.bindu === 'write-review' ? 'review' : 'new');
+			else if ('sync' in open) syncOpen = true;
 		}, 500);
 	}
 
@@ -138,20 +124,6 @@
 		const params = new URL(location.href).searchParams;
 		const demo = params.get('demo');
 		if (demo) requestAnimationFrame(() => void openDemo(demo));
-		const signInCode = params.get('code');
-		if (signInCode) {
-			requestAnimationFrame(async () => {
-				const { finishOpenRouterSignIn, openRouterSignInPending } = await import('$lib/chart/provider');
-				if (!openRouterSignInPending()) return;
-				replaceState(location.pathname, page.state);
-				const result = await finishOpenRouterSignIn(signInCode);
-				if (result.ok) {
-					helper.connect({ provider: 'openrouter', key: result.key });
-					chart.say('Connected OpenRouter');
-				} else chart.say(result.reason);
-				helper.show('write');
-			});
-		}
 		const shared = linkIn([params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' '));
 		// After the router is up, which replaceState needs.
 		if (shared) {
@@ -197,36 +169,10 @@
 		handleShareHash();
 		window.addEventListener('hashchange', handleShareHash);
 
-		const handleSyncHash = (): void => {
-			const match = /^#sync=(.+)$/.exec(window.location.hash);
-			if (!match) return;
-			window.history.replaceState(null, '', window.location.pathname + window.location.search);
-			const key = normalizeSyncKey(decodeURIComponent(match[1]!));
-			if (!key) {
-				chart.say('That sync link is not complete. Copy it again from your other device.');
-				return;
-			}
-			syncJoining = key;
-			syncOpen = true;
-		};
-		handleSyncHash();
-		window.addEventListener('hashchange', handleSyncHash);
-
-		const agents = new AbortController();
-		const nav = navigator as { modelContext?: unknown };
-		const doc = document as { modelContext?: unknown };
-		if (nav.modelContext || doc.modelContext) {
-			void import('$lib/chart/webmcp').then(({ registerAgentTools }) => {
-				if (!agents.signal.aborted) registerAgentTools(agentTarget, agents.signal);
-			});
-		}
-
 		return () => {
-			agents.abort();
 			themeMediaQuery.removeEventListener('change', handleThemeChange);
 			mobileMediaQuery.removeEventListener('change', handleMobileChange);
 			window.removeEventListener('hashchange', handleShareHash);
-			window.removeEventListener('hashchange', handleSyncHash);
 		};
 	});
 
@@ -279,17 +225,13 @@
 	const SharedPages = new Lazy(() => import('./SharedPagesDialog.svelte'));
 	const Palette = new Lazy(() => import('./CommandPalette.svelte'));
 	const Shortcuts = new Lazy(() => import('./ShortcutsDialog.svelte'));
-	const Reflection = new Lazy(() => import('./WeeklyReflection.svelte'));
 	const IncomingLink = new Lazy(() => import('./ShelfSheet.svelte'));
 	const AllShelves = new Lazy(() => import('./Shelves.svelte'));
-	const LogTime = new Lazy(() => import('./LogTimeDialog.svelte'));
 	const Block = new Lazy(() => import('./BlockSheet.svelte'));
 	const Today = new Lazy(() => import('./TodayView.svelte'));
 	const Calendar = new Lazy(() => import('./CalendarView.svelte'));
-	const Board = new Lazy(() => import('./BoardView.svelte'));
 	const Start = new Lazy(() => import('./CenterOut.svelte'));
 	const Editor = new Lazy(() => import('./SidePanel.svelte'));
-	const Slip = new Lazy(() => import('./TimerSlip.svelte'));
 
 	const parts: [Lazy<unknown>, () => boolean, () => void][] = [
 		[Presets, () => presetOpen, () => (presetOpen = false)],
@@ -302,17 +244,13 @@
 		[SharedPages, () => sharesOpen, () => (sharesOpen = false)],
 		[Palette, () => paletteOpen, () => (paletteOpen = false)],
 		[Shortcuts, () => shortcutsOpen, () => (shortcutsOpen = false)],
-		[Reflection, () => chart.reflecting, () => (chart.reflecting = false)],
 		[IncomingLink, () => chart.pendingLink !== null, () => (chart.pendingLink = null)],
 		[AllShelves, () => chart.browsingShelves, () => (chart.browsingShelves = false)],
-		[LogTime, () => chart.loggingTime !== null, () => (chart.loggingTime = null)],
 		[Block, () => sheetPillar !== null, () => (sheetPillar = null)],
 		[Today, () => effectiveViewMode === 'today', () => {}],
 		[Calendar, () => effectiveViewMode === 'calendar', () => {}],
-		[Board, () => effectiveViewMode === 'board', () => {}],
 		[Start, () => showStartSheet, () => {}],
-		[Editor, () => effectiveViewMode === 'edit' || effectiveViewMode === 'split', () => {}],
-		[Slip, () => Boolean(chart.timer || chart.timerEnd), () => {}]
+		[Editor, () => effectiveViewMode === 'edit' || effectiveViewMode === 'split', () => {}]
 	];
 	for (const [part, wanted, cancel] of parts) {
 		$effect.pre(() => {
@@ -347,7 +285,7 @@
 	function handleWindowPaste(event: ClipboardEvent): void {
 		if (fromOutside(event)) return;
 		const target = event.target as HTMLElement | null;
-		if (target?.closest('input, textarea, [contenteditable], [data-helper], dialog')) return;
+		if (target?.closest('input, textarea, [contenteditable], dialog')) return;
 		const url = linkIn(event.clipboardData?.getData('text') ?? '');
 		if (!url) return;
 		event.preventDefault();
@@ -386,7 +324,6 @@
 			(event.target instanceof Element && event.target.closest('dialog') !== null) ||
 			document.querySelector('dialog[open]') !== null;
 		if (inDialog) return;
-		if (event.target instanceof Element && event.target.closest('[data-helper]')) return;
 
 		const target = event.target instanceof HTMLElement ? event.target : null;
 		const isTyping =
@@ -442,45 +379,6 @@
 		} else if (plain && (event.key === 'c' || event.key === 'C')) {
 			event.preventDefault();
 			chart.setViewMode('calendar');
-		} else if (plain && (event.key === 'b' || event.key === 'B')) {
-			event.preventDefault();
-			chart.setViewMode('board');
-		}
-	}
-
-	function turnOffBindu(): void {
-		helper.setEnabled(false);
-		chart.say('Turned off Bindu. More actions turns it back on.');
-	}
-
-	function turnOnBindu(): void {
-		helper.setEnabled(true);
-		chart.say('Turned on Bindu');
-	}
-
-	function turnOffAi(): void {
-		helper.setAiEnabled(false);
-		chart.say('Turned off the AI provider. Your key stays on this device until you disconnect it.');
-	}
-
-	const binduModes = [
-		{ value: 'off', label: 'Off' },
-		{ value: 'on', label: 'On' },
-		{ value: 'ai', label: 'With AI' }
-	];
-	const binduMode = $derived(!helper.enabled ? 'off' : helper.aiEnabled ? 'ai' : 'on');
-
-	function setBinduMode(mode: string): void {
-		if (mode === 'off') {
-			turnOffBindu();
-			return;
-		}
-		if (!helper.enabled) turnOnBindu();
-		if (mode === 'on' && helper.aiEnabled) turnOffAi();
-		if (mode === 'ai' && !helper.aiEnabled) {
-			// Consent is asked inside Bindu, so the menu gets out of its way.
-			moreOpen = false;
-			helper.offerAi();
 		}
 	}
 
@@ -584,7 +482,13 @@
 	}
 
 	const syncBadge = $derived(
-		!chart.sync.key ? undefined : chart.sync.status === 'offline' ? 'Offline' : chart.sync.status === 'limited' ? 'Paused' : chart.sync.status === 'error' || chart.sync.status === 'unavailable' ? 'Not syncing' : 'On'
+		!chart.sync.user
+			? undefined
+			: chart.sync.status === 'offline'
+				? 'Offline'
+				: chart.sync.status === 'error' || chart.sync.status === 'unavailable'
+					? 'Not syncing'
+					: 'Synced'
 	);
 
 	const backupBadge = $derived(
@@ -598,9 +502,7 @@
 	const paletteCommands = $derived.by((): CommandItem[] => {
 		const items: CommandItem[] = [
 			{ id: 'today', label: 'Go to Today', section: 'Actions', icon: 'sun', run: () => chart.setViewMode('today') },
-			{ id: 'board', label: 'Go to Board', section: 'Actions', icon: 'board', run: () => chart.setViewMode('board') },
 			{ id: 'calendar', label: 'Go to Calendar', section: 'Actions', icon: 'calendar', run: () => chart.setViewMode('calendar') },
-			{ id: 'reflect', label: 'Reflect on this week', section: 'Actions', icon: 'calendar', run: () => (chart.reflecting = true) },
 			{ id: 'chart', label: 'Go to Chart', section: 'Actions', icon: 'grid', run: () => chart.setViewMode('view') },
 			{ id: 'shelves', label: 'See all shelves', section: 'Actions', icon: 'shelf', hint: shelvedCount ? `${shelvedCount} on the shelves` : undefined, run: () => (chart.browsingShelves = true) },
 			{ id: 'edit', label: 'Go to Editor', section: 'Actions', icon: 'edit', run: () => chart.setViewMode('edit') }
@@ -614,9 +516,9 @@
 			{ id: 'preset', label: 'Start from a preset', section: 'Actions', icon: 'list', run: () => (presetOpen = true) },
 			{ id: 'guide', label: 'What is Mandala?', section: 'Actions', icon: 'book', run: () => (guideOpen = true) },
 			{ id: 'export', label: 'Export chart', section: 'Actions', icon: 'download', run: () => (exportOpen = true) },
-			{ id: 'import', label: 'Import chart', section: 'Actions', icon: 'upload', run: () => (importOpen = true) },
+			{ id: 'import', label: 'Import or draft with AI', section: 'Actions', icon: 'upload', run: () => (importOpen = true) },
 			{ id: 'print', label: 'Print chart', section: 'Actions', icon: 'printer', run: () => window.print() },
-			{ id: 'sync', label: 'Sync devices', section: 'Actions', icon: 'devices', run: () => (syncOpen = true) },
+			{ id: 'sync', label: chart.sync.user ? 'Account & sync' : 'Sign in to sync', section: 'Actions', icon: 'devices', run: () => (syncOpen = true) },
 			{ id: 'shares', label: 'Shared pages', section: 'Actions', icon: 'eye', run: () => (sharesOpen = true) },
 			{
 				id: 'shortcuts',
@@ -626,15 +528,6 @@
 				hint: '?',
 				run: () => (shortcutsOpen = true)
 			},
-			...(helper.enabled
-				? [
-						{ id: 'helper', label: 'Open Bindu', section: 'Actions' as const, icon: 'bindu' as const, run: () => helper.show() },
-						{ id: 'bindu-off', label: 'Turn off Bindu', section: 'Actions' as const, icon: 'bindu' as const, run: turnOffBindu },
-						helper.aiEnabled
-							? { id: 'ai-off', label: 'Turn off AI provider', section: 'Actions' as const, icon: 'key' as const, run: turnOffAi }
-							: { id: 'ai-on', label: 'Turn on AI provider', section: 'Actions' as const, icon: 'key' as const, run: () => helper.offerAi() }
-					]
-				: [{ id: 'bindu-on', label: 'Turn on Bindu', section: 'Actions' as const, icon: 'bindu' as const, run: turnOnBindu }]),
 			{ id: 'theme-light', label: 'Light theme', section: 'Actions', icon: 'sun', run: () => chart.setTheme('light') },
 			{ id: 'theme-dark', label: 'Dark theme', section: 'Actions', icon: 'moon', run: () => chart.setTheme('dark') },
 			{ id: 'theme-auto', label: 'Match system theme', section: 'Actions', icon: 'monitor', run: () => chart.setTheme('system') }
@@ -733,12 +626,8 @@
 />
 <svelte:document onvisibilitychange={persistHidden} />
 
-<!-- A timer rides on the dock, and the page makes room for it: the slip is about 68px, plus the dock's 10px gap. -->
 <div
-	class={cn(
-		'page-gutter mx-auto max-w-295 pb-[calc(128px+env(safe-area-inset-bottom,0px))] max-[900px]:pb-[calc(92px+env(safe-area-inset-bottom,0px))] print:!m-0 print:!w-full print:!max-w-full print:!p-0',
-		(chart.timer || chart.timerEnd) && 'pb-[calc(206px+env(safe-area-inset-bottom,0px))] max-[900px]:pb-[calc(170px+env(safe-area-inset-bottom,0px))]'
-	)}
+	class="page-gutter mx-auto max-w-295 pb-[calc(128px+env(safe-area-inset-bottom,0px))] max-[900px]:pb-[calc(92px+env(safe-area-inset-bottom,0px))] print:!m-0 print:!w-full print:!max-w-full print:!p-0"
 >
 	<header class="relative z-30 print:hidden">
 		<div class="flex items-center gap-x-4 gap-y-3 max-[900px]:flex-wrap max-[900px]:gap-x-2 max-[900px]:gap-y-2.5">
@@ -775,18 +664,7 @@
 				</div>
 			{/if}
 
-			{#if !showStartSheet && helper.enabled}
-				<button
-					type="button"
-					data-bindu-launcher
-					class={cn(iconButton(), 'hidden max-[900px]:inline-flex')}
-					aria-label={helper.open ? 'Close Bindu' : 'Open Bindu'}
-					aria-expanded={helper.open}
-					title="Bindu"
-					onclick={() => (helper.open ? helper.hide() : helper.show())}
-				>
-					<HelperFace mood={helper.mood} size={32} />
-				</button>
+			{#if !showStartSheet}
 				<IconButton
 					icon="search"
 					label="Search your chart and commands"
@@ -811,7 +689,7 @@
 						</MenuItem>
 					{/if}
 				{/if}
-				<MenuItem icon="devices" badge={syncBadge} onclick={() => (syncOpen = true)}>Sync devices</MenuItem>
+				<MenuItem icon="devices" badge={syncBadge} onclick={() => (syncOpen = true)}>{chart.sync.user ? 'Account & sync' : 'Sign in to sync'}</MenuItem>
 				{#if chart.shares.length}
 					<MenuItem icon="eye" count={chart.shares.length} onclick={() => (sharesOpen = true)}>Shared pages</MenuItem>
 				{/if}
@@ -846,8 +724,6 @@
 							></button>
 						{/each}
 					</div>
-					<span class="text-muted">Bindu</span>
-					<SegmentedControl label="Bindu" size="sm" class="grid w-full grid-cols-3 [&>button]:justify-center" options={binduModes} value={binduMode} onchange={setBinduMode} />
 				</div>
 			</Menu>
 		</div>
@@ -879,9 +755,7 @@
 						{#if !chart.dirty && effectiveViewMode !== 'view'}
 							<div class="flex flex-wrap items-center gap-2" out:slipOut>
 								<Button icon="list" onclick={handleOpenPresets}>Start from a preset</Button>
-								{#if helper.enabled}
-									<Button variant="soft" icon="sparkles" onclick={() => helper.show('write', 'new')}>Start a chart</Button>
-								{/if}
+								<Button variant="soft" icon="sparkles" onclick={handleOpenImport}>Draft with AI</Button>
 							</div>
 						{/if}
 					</div>
@@ -921,36 +795,32 @@
 		{#if Export.current}<Export.current bind:open={exportOpen} oncopytext={copyText} />{/if}
 		{#if Duplicate.current}<Duplicate.current bind:open={chart.duplicating} />{/if}
 		{#if Share.current}<Share.current bind:open={shareOpen} data={incomingShare} onapply={handleApplyShare} />{/if}
-		{#if Sync.current}<Sync.current bind:open={syncOpen} bind:joining={syncJoining} />{/if}
+		{#if Sync.current}<Sync.current bind:open={syncOpen} />{/if}
 		{#if SharedPages.current}<SharedPages.current bind:open={sharesOpen} />{/if}
 		{#if Palette.current}<Palette.current bind:open={paletteOpen} bind:query={paletteQuery} commands={paletteCommands} />{/if}
 		{#if Shortcuts.current}<Shortcuts.current bind:open={shortcutsOpen} mod={modKey} desktop={!isMobile} />{/if}
-		{#if Reflection.current}<Reflection.current bind:open={chart.reflecting} />{/if}
 		{#if IncomingLink.current}<IncomingLink.current />{/if}
 		{#if AllShelves.current}<AllShelves.current />{/if}
-		{#if LogTime.current}<LogTime.current />{/if}
 	</header>
 
-	{#if effectiveViewMode !== 'board'}
-		<div class={cn('flex max-w-[900px] flex-wrap gap-1.5 print:hidden', searching && 'mb-5')} aria-live="polite">
-			{#if searching && !shownHits.length}
-				<div class="px-0.5 py-1.5 text-[0.86rem] text-muted">No matches.</div>
-			{/if}
-			{#each shownHits as key (key)}
-				<button
-					type="button"
-					class="max-w-full min-h-[34px] cursor-pointer truncate rounded-full border-0 px-3.5 text-start font-sans text-[0.86rem] text-text shadow-card bg-surface hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink coarse:min-h-11"
-					onclick={(event) => openHit(event.currentTarget, key)}
-				>
-					<b class="me-1.5 font-[620]">{labelOfKey(chart.data, key)}</b>
-					{getByKey(chart.data, key).trim()}
-				</button>
-			{/each}
-			{#if extraHits}
-				<div class="px-0.5 py-1.5 text-[0.86rem] text-muted">+{extraHits} more</div>
-			{/if}
-		</div>
-	{/if}
+	<div class={cn('flex max-w-[900px] flex-wrap gap-1.5 print:hidden', searching && 'mb-5')} aria-live="polite">
+		{#if searching && !shownHits.length}
+			<div class="px-0.5 py-1.5 text-[0.86rem] text-muted">No matches.</div>
+		{/if}
+		{#each shownHits as key (key)}
+			<button
+				type="button"
+				class="max-w-full min-h-[34px] cursor-pointer truncate rounded-full border-0 px-3.5 text-start font-sans text-[0.86rem] text-text shadow-card bg-surface hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink coarse:min-h-11"
+				onclick={(event) => openHit(event.currentTarget, key)}
+			>
+				<b class="me-1.5 font-[620]">{labelOfKey(chart.data, key)}</b>
+				{getByKey(chart.data, key).trim()}
+			</button>
+		{/each}
+		{#if extraHits}
+			<div class="px-0.5 py-1.5 text-[0.86rem] text-muted">+{extraHits} more</div>
+		{/if}
+	</div>
 
 	{#if effectiveViewMode === 'view' && !showStartSheet && (hasUnfinishedBlocks || !isMobile)}
 		<div class="chart-frame mx-auto mb-3.5 flex w-full items-center justify-between gap-3 print:hidden max-[900px]:mb-2.5">
@@ -1008,7 +878,7 @@
 								showGuideLink={hideHero}
 								class={hideHero ? 'mt-8 max-[900px]:mt-5' : undefined}
 								onopenguide={() => (guideOpen = true)}
-								ondraftinchat={helper.enabled ? () => helper.show('write', 'new') : undefined}
+								ondraftinchat={handleOpenImport}
 							/>
 						{/key}
 					{/if}
@@ -1053,11 +923,6 @@
 				{#if Calendar.current}<Calendar.current />{/if}
 			{/key}
 		{/if}
-		{#if effectiveViewMode === 'board'}
-			{#key `${chart.activeId}:${chart.today}`}
-				{#if Board.current}<Board.current narrow={isMobile} />{/if}
-			{/key}
-		{/if}
 	</main>
 
 	{#if updateReady}
@@ -1083,14 +948,7 @@
 		</div>
 	{/if}
 
-	{#if helper.enabled}
-		<Helper {helper} hideLauncher={showStartSheet} />
-	{/if}
-
 	<Dock label="Layout view mode" hideTabs={showStartSheet}>
-		{#snippet above()}
-			{#if Slip.current}<Slip.current />{/if}
-		{/snippet}
 		<DockTab
 			icon="sun"
 			selected={effectiveViewMode === 'today'}
@@ -1098,14 +956,6 @@
 			onclick={() => chart.setViewMode('today')}
 		>
 			Today
-		</DockTab>
-		<DockTab
-			icon="board"
-			selected={effectiveViewMode === 'board'}
-			title="Open, to do, doing, done (B)"
-			onclick={() => chart.setViewMode('board')}
-		>
-			Board
 		</DockTab>
 		<DockTab
 			icon="calendar"

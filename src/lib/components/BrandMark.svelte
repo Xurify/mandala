@@ -3,6 +3,8 @@
 	import { HUES } from '$lib/chart/model';
 	import { arcPath, pillarArc } from '$lib/chart/ring';
 
+	let { size = 30 }: { size?: number } = $props();
+
 	const segments = HUES.map((hue, pillarIndex) => {
 		const { start, end } = pillarArc(pillarIndex, { radius: 36, stroke: 15, gap: 7 });
 		return { hue, d: arcPath(50, 50, 36, start, end) };
@@ -19,7 +21,7 @@
 	}
 </script>
 
-<svg class="block size-[30px] shrink-0 overflow-visible" viewBox="0 0 100 100" aria-hidden="true">
+<svg class="block shrink-0 overflow-visible" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
 	{#each segments as segment, pillarIndex (pillarIndex)}
 		<path
 			role="presentation"

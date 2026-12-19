@@ -12,8 +12,12 @@ import {
 	getMeta,
 	isOpenFocus,
 	isRoutine,
-	getWeekReflection,
 	isUrl,
+	leftToday,
+	finish,
+	reopen,
+	applyChange,
+	finishedOn,
 	parseChart,
 	parseText,
 	pillarActivityLast7,
@@ -23,8 +27,6 @@ import {
 	setMeta,
 	todayKey,
 	weekStartKey,
-	reflectionWeekOf,
-	weekHadTicks,
 	completedBy,
 	idAt,
 	getByKey,
@@ -66,12 +68,6 @@ describe('parseChart', () => {
 		expect(parseChart(JSON.stringify(emptyChart()))?.version).toBe(1);
 	});
 
-	it('keeps how much passive time counts, when it is one of the choices', () => {
-		expect(parseChart(JSON.stringify({ ...emptyChart(), passiveWeight: 1 }))?.passiveWeight).toBe(1);
-		expect(parseChart(JSON.stringify({ ...emptyChart(), passiveWeight: 0.7 }))?.passiveWeight).toBeUndefined();
-		expect(parseChart(JSON.stringify(emptyChart()))?.passiveWeight).toBeUndefined();
-	});
-
 	it('keeps the page a chart is published to, when it is whole', () => {
 		const share = { id: 'share_01m5qnzqnce1vrm4awy56y2tbk', secret: 's3cret', updatedAt: 1_000, auto: true };
 		expect(parseChart(JSON.stringify({ ...emptyChart(), share }))?.share).toEqual(share);
@@ -94,7 +90,7 @@ describe('parseChart', () => {
 		expect(parsed).toEqual(data);
 	});
 
-	it('preserves metadata, days, and reflections across round-trips', () => {
+	it('preserves metadata and days across round-trips', () => {
 		const data = slotted(emptyChart());
 		data.goal = 'Learn Russian';
 		data.meta = {
@@ -103,13 +99,9 @@ describe('parseChart', () => {
 		data.days = {
 			'2026-09-30': { focus: [A.a0_0], checked: [A.a0_0] }
 		};
-		data.weeks = {
-			'2026-09-28': { note: 'Great week' }
-		};
 		const parsed = parseChart(JSON.stringify(data));
 		expect(parsed?.meta).toEqual(data.meta);
 		expect(parsed?.days).toEqual(data.days);
-		expect(parsed?.weeks).toEqual(data.weeks);
 	});
 });
 
@@ -330,10 +322,9 @@ describe('companion helpers', () => {
 		expect(isOpenFocus({ kind: 'routine', pinned: true })).toBe(false);
 	});
 
-	it('retrieves default day logs and week reflections safely', () => {
+	it('retrieves default day logs safely', () => {
 		const chartData = slotted(emptyChart());
 		expect(getDayLog(chartData, '2026-09-30')).toEqual({ focus: [], checked: [] });
-		expect(getWeekReflection(chartData, '2026-09-28')).toEqual({ note: '' });
 	});
 
 	it('computes pillar activity over the last 7 days', () => {
@@ -408,23 +399,21 @@ describe('completedBy', () => {
 	});
 });
 
-describe('reflectionWeekOf', () => {
-	// 2026-10-10 is a Saturday; the week starts Monday 2026-10-05.
-	it('offers this week once its offer time has passed, and last week before that', () => {
-		const sundayEvening = { day: 0, hour: 18 };
-		expect(reflectionWeekOf(sundayEvening, new Date(2026, 9, 10, 12))).toBe('2026-09-28');
-		expect(reflectionWeekOf(sundayEvening, new Date(2026, 9, 11, 17, 59))).toBe('2026-09-28');
-		expect(reflectionWeekOf(sundayEvening, new Date(2026, 9, 11, 18))).toBe('2026-10-05');
-		expect(reflectionWeekOf(sundayEvening, new Date(2026, 9, 12, 9))).toBe('2026-10-05');
-		expect(reflectionWeekOf({ day: 5, hour: 17 }, new Date(2026, 9, 9, 17, 30))).toBe('2026-10-05');
-		expect(reflectionWeekOf({ day: 5, hour: 17 }, new Date(2026, 9, 9, 16, 30))).toBe('2026-09-28');
-	});
-
-	it('knows whether a week had a tick', () => {
+describe('finish, reopen, and leftToday', () => {
+	it('writes done and day tick together and counts what is left today', () => {
 		const data = slotted(emptyChart());
-		data.days = { '2026-10-07': { focus: [A.a0_0], checked: [A.a0_0] }, '2026-10-12': { focus: [A.a0_0], checked: [] } };
-		expect(weekHadTicks(data, '2026-10-05')).toBe(true);
-		expect(weekHadTicks(data, '2026-10-12')).toBe(false);
+		data.actions[0]![0] = 'Run 5 km';
+		data.actions[0]![1] = 'Book race';
+		data.meta = { [A.a0_0]: { kind: 'routine' } };
+		data.days = { '2026-10-10': { focus: [A.a0_1], checked: [] } };
+		expect(leftToday(data, '2026-10-10')).toBe(2);
+		applyChange(data, finish(data, A.a0_1, '2026-10-10', '09:30'));
+		expect(finishedOn(data, A.a0_1, '2026-10-10')).toBe(true);
+		expect(data.meta[A.a0_1]).toMatchObject({ kind: 'milestone', done: true, doneAt: '2026-10-10' });
+		expect(leftToday(data, '2026-10-10')).toBe(1);
+		applyChange(data, reopen(data, A.a0_1, '2026-10-10'));
+		expect(finishedOn(data, A.a0_1, '2026-10-10')).toBe(false);
+		expect(leftToday(data, '2026-10-10')).toBe(2);
 	});
 });
 
@@ -508,7 +497,7 @@ describe('action ids', () => {
 		const data = slotted(emptyChart());
 		data.actions[0]![0] = 'Run';
 		data.meta = { [A.a0_0]: { kind: 'routine' } };
-		data.days = { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], at: { [A.a0_0]: '07:00' }, shown: [`stuck:${A.a0_0}`] } };
+		data.days = { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], at: { [A.a0_0]: '07:00' } } };
 		data.tools = { p0: [{ id: 'tool_1', url: 'https://example.com', title: 'Example' }] };
 		data.cleared = { [`action_${'0'.repeat(24)}99`]: { text: 'Old', pillar: 0, slot: 1 } } as ChartData['cleared'];
 		const copy = withNewIds(data);
@@ -517,7 +506,7 @@ describe('action ids', () => {
 		expect(new Set(copy.actionIds.flat()).size).toBe(64);
 		expect(copy.actionIds.flat()).not.toContain(A.a1_1);
 		expect(copy.meta).toEqual({ [id]: { kind: 'routine' } });
-		expect(copy.days?.['2026-10-01']).toMatchObject({ focus: [id], checked: [id], at: { [id]: '07:00' }, shown: [`stuck:${id}`] });
+		expect(copy.days?.['2026-10-01']).toMatchObject({ focus: [id], checked: [id], at: { [id]: '07:00' } });
 		expect(Object.keys(copy.cleared ?? {})).toHaveLength(1);
 		expect(JSON.stringify(copy)).not.toContain(A.a0_0);
 		expect(data.meta[A.a0_0]).toEqual({ kind: 'routine' });

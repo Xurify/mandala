@@ -1,62 +1,71 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyChart } from '../model.ts';
-import { publishChart, unpublishChart } from './publish.ts';
+
+const mutationMock = vi.fn();
+const queryMock = vi.fn();
+
+vi.mock('./convex.ts', async () => {
+	const actual = await vi.importActual<typeof import('./convex.ts')>('./convex.ts');
+	return {
+		...actual,
+		createHttpClient: vi.fn(async () => ({
+			mutation: mutationMock,
+			query: queryMock
+		}))
+	};
+});
+
+import { fetchRow, publishChart, unpublishChart } from './publish.ts';
 
 const share = { id: 'share_01m5qnzqnce1vrm4awy56y2tbk' as const, secret: 's3cret', updatedAt: 1_000, auto: true };
 
-function answering(status: number, body: unknown = {}) {
-	const calls: { url: string; init: RequestInit }[] = [];
-	const fetch = vi.fn(async (url: string, init: RequestInit) => {
-		calls.push({ url, init });
-		return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-	});
-	vi.stubGlobal('fetch', fetch);
-	return calls;
-}
-
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+	mutationMock.mockReset();
+	queryMock.mockReset();
+});
 
 describe('publishChart', () => {
-	it('publishes a new page with a fresh id and secret, and hands them back to keep', async () => {
-		const calls = answering(200, { updatedAt: 5_000 });
+	it('publishes a new page with a fresh id and secret through Convex', async () => {
+		mutationMock.mockResolvedValueOnce({ id: 'share_new', updatedAt: 5_000 });
 		const result = await publishChart(emptyChart(), null);
 		expect(result.id).toMatch(/^share_/);
 		expect(result.secret.length).toBeGreaterThan(16);
 		expect(result.updatedAt).toBe(5_000);
-		expect(calls[0]!.url).toBe(`/api/chart/${result.id}`);
-		expect((calls[0]!.init.headers as Record<string, string>)['x-chart-secret']).toBe(result.secret);
+		expect(mutationMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('updates an existing page with its own secret, keeping how it is set up', async () => {
-		const calls = answering(200, { updatedAt: 6_000 });
+		mutationMock.mockResolvedValueOnce({ id: share.id, updatedAt: 6_000 });
 		const result = await publishChart(emptyChart(), share, true);
 		expect(result).toEqual({ ...share, updatedAt: 6_000, notes: true });
-		expect(calls[0]!.url).toBe(`/api/chart/${share.id}`);
-		expect((calls[0]!.init.headers as Record<string, string>)['x-chart-secret']).toBe('s3cret');
+		expect(mutationMock.mock.calls[0]![1]).toMatchObject({ id: share.id, secret: 's3cret' });
 	});
 
 	it('never sends the share itself with the page', async () => {
-		const calls = answering(200, { updatedAt: 1 });
+		mutationMock.mockResolvedValueOnce({ id: share.id, updatedAt: 1 });
 		await publishChart({ ...emptyChart(), share }, share);
-		expect(JSON.parse(calls[0]!.init.body as string).chart.share).toBeUndefined();
+		const sent = JSON.parse(mutationMock.mock.calls[0]![1].data as string);
+		expect(sent.share).toBeUndefined();
 	});
 
-	it('says what the server said when it refuses', async () => {
-		answering(403, { error: 'wrong secret' });
+	it('surfaces errors from Convex', async () => {
+		mutationMock.mockRejectedValueOnce(new Error('wrong secret'));
 		await expect(publishChart(emptyChart(), share)).rejects.toThrow('wrong secret');
 	});
 });
 
-describe('unpublishChart', () => {
-	it('removes the page, and counts one already gone as removed', async () => {
-		answering(204);
+describe('unpublishChart and fetchRow', () => {
+	it('removes the page via Convex mutation', async () => {
+		mutationMock.mockResolvedValueOnce({ ok: true });
 		await expect(unpublishChart(share)).resolves.toBeUndefined();
-		answering(404);
-		await expect(unpublishChart(share)).resolves.toBeUndefined();
+		expect(mutationMock.mock.calls[0]![1]).toEqual({ id: share.id, secret: share.secret });
 	});
 
-	it('fails when the server refuses, so the page stays listed', async () => {
-		answering(403);
-		await expect(unpublishChart(share)).rejects.toThrow('403');
+	it('fetches and parses a shared chart', async () => {
+		const data = { ...emptyChart(), goal: 'Learn piano' };
+		queryMock.mockResolvedValueOnce({ data: JSON.stringify(data), updatedAt: 9_000 });
+		const fetched = await fetchRow(share.id);
+		expect(fetched.chart?.goal).toBe('Learn piano');
+		expect(fetched.updatedAt).toBe(9_000);
 	});
 });
