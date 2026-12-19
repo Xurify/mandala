@@ -2,8 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Wordmark from '$lib/components/Wordmark.svelte';
-	import HelperFace from '$lib/components/HelperFace.svelte';
-	import type { HelperMood } from '$lib/chart/helper.svelte';
+	import BrandMark from '$lib/components/BrandMark.svelte';
 	import { filledCount } from '$lib/chart/model';
 	import { LIBRARY_KEY, formatUpdated, parseLibrary, titleOf } from '$lib/chart/library';
 	import { applyTheme, saveTheme, themeOf, type AppTheme } from '$lib/chart/theme';
@@ -35,32 +34,6 @@
 
 	let currentTheme = $state<AppTheme>('system');
 	let savedGoals = $state<SavedGoalItem[]>([]);
-
-	const binduNotes = [
-		"Need a hand getting back? I'm right here.",
-		'Take your time. No rush at all.',
-		"Everything you've saved is safe on this device.",
-		'One goal in the center, eight pillars around it.',
-		'Tap any saved goal below to pick up where you left off.'
-	];
-
-	let noteIndex = $state(0);
-	let currentMood = $state<HelperMood>(page.status === 404 ? 'puzzled' : 'curious');
-	let isHopping = $state(false);
-
-	function interactBindu(): void {
-		noteIndex = (noteIndex + 1) % binduNotes.length;
-		currentMood =
-			currentMood === 'happy'
-				? 'listening'
-				: currentMood === 'listening'
-					? 'curious'
-					: 'happy';
-		isHopping = true;
-		setTimeout(() => {
-			isHopping = false;
-		}, 550);
-	}
 
 	function handleThemeChange(selectedTheme: string): void {
 		const nextTheme = themeOf(selectedTheme);
@@ -147,28 +120,7 @@
 			class="relative flex w-full max-w-[540px] flex-col items-center rounded-[32px] bg-surface p-9 shadow-card motion-safe:animate-pop-in max-[900px]:p-6"
 		>
 			<div class="mb-5 flex flex-col items-center gap-3">
-				<button
-					type="button"
-					class="group relative flex size-24 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-transform duration-150 ease-ui hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-					onclick={interactBindu}
-					aria-label="Talk to Bindu, click to change reaction"
-				>
-					<HelperFace
-						mood={currentMood}
-						size={88}
-						class={isHopping ? 'motion-safe:animate-hop' : ''}
-					/>
-				</button>
-
-				<button
-					type="button"
-					onclick={interactBindu}
-					class="group flex cursor-pointer items-center gap-2 rounded-full border-0 px-4 py-1.5 text-left text-[0.86rem] text-text bg-sunken transition-[scale] duration-150 ease-ui hover:bg-sunken-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-					aria-label="Click for another note from Bindu"
-				>
-					<span class="font-medium text-muted">Bindu:</span>
-					<span class="text-text">{binduNotes[noteIndex]}</span>
-				</button>
+				<BrandMark size={64} />
 			</div>
 
 			<div class="mb-2">

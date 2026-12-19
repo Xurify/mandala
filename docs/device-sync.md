@@ -1,70 +1,43 @@
-# Device sync and shares
+# Account sync and shares (Convex + Better Auth)
 
-Mandala stays local-first: charts live in the browser, and both features here are optional. **Device sync** keeps the same charts on every device that holds a sync key. A **published share** is a read-only link that serves the latest version of one chart. Both use same-origin API routes in this app, backed by Turso in production. There is no separate worker, no WebSocket, no CORS.
+Mandala stays local-first: charts live in `localStorage` first, and the app works offline with no account. Signing in turns on real-time cloud sync across devices via **Convex** and **Better Auth** (`@convex-dev/better-auth`). Published share links (`/s/[id]`) also live in Convex.
 
-## Device sync
+## Architecture
 
-Turned on from More actions, Sync devices (`SyncDialog.svelte`). The rules live in `src/lib/chart/sync/`.
+- **Backend (`convex/`):**
+  - `convex/convex.config.ts` registers `@convex-dev/better-auth`.
+  - `convex/auth.ts` configures Better Auth with Email + Password, plus Google and GitHub OAuth whenever their client credentials are set in Convex env vars.
+  - `convex/http.ts` registers Better Auth HTTP routes on the Convex deployment.
+  - `convex/schema.ts` defines `charts` (keyed by `userId` + `chartId` with optimistic `serverAt` versioning) and `shares` (public plan-only snapshots).
+  - `convex/charts.ts` exposes authenticated `list` (real-time subscription) and `upsert` (optimistic conflict check).
+  - `convex/shares.ts` exposes public `get`, `upsert`, and `remove`.
+- **Auth proxy (`src/routes/api/auth/[...all]/+server.ts`):**
+  - Forwards same-origin `/api/auth/*` requests to `PUBLIC_CONVEX_SITE_URL` (automatically derived from `PUBLIC_CONVEX_URL` by swapping `.convex.cloud` → `.convex.site` when unset).
+- **Client (`src/lib/chart/sync/`):**
+  - `convex.ts` lazily imports `convex/browser` and `better-auth/client` only when `PUBLIC_CONVEX_URL` is configured, keeping anonymous `/` loads lean.
+  - `device.svelte.ts` (`AccountSync`) subscribes to `charts:list` in real time when signed in and reconciles changes via `plan.ts`.
+  - `plan.ts` keeps one rule per chart: changed on one side goes to the other; changed on both, the newer side wins and the other is kept as a separate copy. Deleted-for-good wins over an edit (keeping the local edit as a copy).
 
-### The key
+## Setup
 
-`newSyncKey` makes 125 random bits, written as five groups of five (`k7m2q-9xw4t-…`). It is the only secret, and it never leaves the device but by the person's hand: the link `/#sync=<key>` keeps it in the hash, which the browser does not send. `normalizeSyncKey` reads a typed key in any case, with any spacing, and with `i`, `l`, `o` read as `1`, `1`, `0`.
-
-From the key, HKDF derives two things (`syncSecrets`): a **room id**, which names this person's rows on the server, and an **AES-GCM key**, which seals each chart before it leaves. A chart is gzipped, then sealed with its chart id bound in, so a row moved under another id fails to open. The server holds only sealed rows and a hash of the room id, so a copy of the table is not enough to read a chart or to write into a room.
-
-Another device joins by scanning a QR code of that link, by the link itself, or by the key typed or picked from saved passwords: **Save to passwords** stores it in the browser's password manager under "Mandala sync" (through `PasswordCredential` in Chromium, and a submitted hidden form elsewhere). Losing the key loses the way back to the server copy, never the charts on a device. Any device that still syncs, or the password manager, has it.
-
-### The rows
-
-```sql
-CREATE TABLE sync_rows (
-	room TEXT NOT NULL,       -- SHA-256 of the room id the device sends
-	id TEXT NOT NULL,         -- the chart's id
-	size INTEGER NOT NULL,    -- characters in data, so a room's total is cheap to add up
-	updated_at INTEGER NOT NULL,
-	data TEXT,                -- the sealed chart, or NULL once deleted for good
-	PRIMARY KEY (room, id)
-)
-```
-
-A sealed chart is `{ id, updatedAt, deletedAt?, data }`: live, or in recently deleted with `deletedAt`. A row with no data is a chart deleted for good, kept so no device brings it back. Which chart is open is the device's own choice and never travels.
-
-### API
-
-All requests carry the room id in `x-sync-room`.
-
-- `GET /api/sync?since=<ms>` → `{ rows: [{ id, data, at }], more }`, oldest first, 200 at a time.
-- `PUT /api/sync/<chart id>` with `{ data }` and `x-sync-version`: `"<at in base 36>"` (write over the version read) or `new` (create). Returns `{ at }`, or 412 with `{ row }` as it is now when another device wrote first. A write without the header gets 428. The condition is not sent as `if-match` / `if-none-match`, because the edge network answers those before the server sees them. A room holds up to 1,000 rows, 2,000,000 characters a row, and 50,000,000 in all.
-- 503 when the server has no database, so the dialog can say sync cannot run there.
-
-### Limits (`lib/server/limit.ts`)
-
-Each request is counted in fixed windows, in the `sync_limits` table, since serverless instances share nothing else. A request over any limit gets 429 with `retry-after`; the device waits that long, the dialog says it paused, and the menu row says Paused.
-
-Each address gets 600 reads and 600 writes a minute. A device reads every 45 seconds and writes two seconds after an edit, so one person stays far under it; it is wide because a phone network can put many people behind one address. The room's size caps bound what any one key can store. The address is kept only as a hash, in a window that ends, and windows a day old are cleared.
-
-### A round (`DeviceSync`, `device.svelte.ts`)
-
-Rounds run on opening, on coming back to the tab or leaving it, on reconnecting, two seconds after a save changes the library, and every 45 seconds while the page is in view. One tab runs at a time (Web Locks), and every round starts from storage, so tabs never undo each other.
-
-1. Read every row written since the last round (with two minutes of overlap, since server instances keep their own clocks), and open them. A row this version cannot read (another key, damage, a newer Mandala) is left alone and read again next time.
-2. Plan each chart against its **base**: the row's version this device last agreed with the server on, and a fingerprint of what it held (`planChart`, `plan.ts`). Changed only on the server: take it. Changed only here: send it over the base's version. Changed on both: the side changed last wins whole, and the other side, if it is live and has words, is kept as a chart of its own with a slip that says so. Deleting for good wins over any edit (an edit here is kept as a copy), and a chart deleted for good that a stale tab brings back is taken off again.
-3. Charts that came down replace the library's copies (`#adoptSynced` in the store). A chart typed in while the round ran is left as it is and goes up next round, and each adopted chart is stamped later than the copy it replaces, so another tab holding that copy does not keep it as newer. A device that just joined drops its one blank chart for the ones that arrived.
-4. Send the planned charts. A 412 hands back the row; it is planned again and sent again, up to four times.
-
-What has not gone up is found again by comparing the library with the bases, so nothing needs a queue: an edit made offline goes up on the next round that reaches the server. Bases and the read position live in `mandala-sync-v2`, the key in `mandala-sync-key`.
-
-## Published share (`/s/[id]`)
-
-One row in `charts`: an unguessable public id and an update secret the owner keeps on the chart itself (`data.share`, so sync carries it to the owner's other devices). `PUT /api/chart/<id>` with `x-chart-secret` replaces it, `GET` reads it (with an ETag), `DELETE` removes it. The page is a read-only snapshot, one fetch on open plus a refresh button. A share carries the plan, never the history (`forSharing`).
-
-## Local development
-
-```sh
-# .env — a file: URL needs no account or token
-TURSO_DATABASE_URL=file:./local/charts.db
-
-bun run dev
-```
-
-Production: set `TURSO_DATABASE_URL` (the `libsql://` or `turso://` URL from the Turso dashboard) and `TURSO_AUTH_TOKEN` as Vercel env vars. The tables create themselves on the first request. Without them the app works as before, and the sync dialog says sync cannot run there.
+1. Link to your Convex team:
+   ```sh
+   bunx convex dev
+   ```
+   This writes `PUBLIC_CONVEX_URL` into `.env.local` and generates `convex/_generated/`.
+2. Set Better Auth secrets on your Convex deployment:
+   ```sh
+   bunx convex env set BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
+   bunx convex env set SITE_URL="http://localhost:5173"
+   ```
+3. Optional OAuth providers (buttons appear automatically in `SyncDialog.svelte` once configured):
+   ```sh
+   bunx convex env set GOOGLE_CLIENT_ID="..."
+   bunx convex env set GOOGLE_CLIENT_SECRET="..."
+   bunx convex env set GITHUB_CLIENT_ID="..."
+   bunx convex env set GITHUB_CLIENT_SECRET="..."
+   ```
+4. Run the app:
+   ```sh
+   bun run dev
+   ```

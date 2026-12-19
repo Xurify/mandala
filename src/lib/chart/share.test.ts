@@ -52,15 +52,13 @@ describe('share encoding', () => {
 		expect(data.tools.p0![0]!.opened).toEqual(['2026-10-01']);
 	});
 
-	it('leaves the days out: ticks, logged time, and a running timer stay here', () => {
+	it('leaves the days out: ticks stay here', () => {
 		const data = emptyChart();
 		const action = data.actionIds[0]![0]!;
-		data.days = { '2026-09-30': { focus: [], checked: [], sessions: [{ action, at: '07:00', minutes: 30 }] } };
-		data.timer = { action, since: Date.now() };
+		data.days = { '2026-09-30': { focus: [action], checked: [action] } };
 		const shared = forSharing(data);
-		expect(shared.timer).toBeUndefined();
 		expect(shared.days).toBeUndefined();
-		expect(data.days['2026-09-30']?.sessions).toHaveLength(1);
+		expect(data.days['2026-09-30']?.checked).toEqual([action]);
 	});
 
 	it('round-trips a plain (uncompressed) payload', async () => {

@@ -1,10 +1,35 @@
 <script lang="ts">
+	import { chart } from '$lib/chart/chart.svelte';
+	import { CHAT_APPS, chatLink, isChatApp, newChartPrompt, parseDraftText, type ChatApp } from '$lib/chart/draft';
 	import { parseChart, parseText, type ChartData } from '$lib/chart/model';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
+	import Eyebrow from './ui/Eyebrow.svelte';
 	import Icon from './Icon.svelte';
+	import MenuDivider from './ui/MenuDivider.svelte';
+	import MenuItem from './ui/MenuItem.svelte';
+	import SplitButton from './ui/SplitButton.svelte';
 	import { cn } from './ui/cn';
 	import { textArea } from './ui/styles';
+
+	const TARGET_KEY = 'mandala_prompt_target';
+
+	function loadPromptTarget(): ChatApp | 'copy' {
+		if (typeof window === 'undefined') return 'copy';
+		try {
+			const saved = localStorage.getItem(TARGET_KEY);
+			return isChatApp(saved) ? saved : 'copy';
+		} catch {
+			return 'copy';
+		}
+	}
+
+	function savePromptTarget(target: ChatApp | 'copy'): void {
+		try {
+			if (target === 'copy') localStorage.removeItem(TARGET_KEY);
+			else localStorage.setItem(TARGET_KEY, target);
+		} catch {}
+	}
 
 	interface Props {
 		open?: boolean;
@@ -17,9 +42,31 @@
 	let errorMessage = $state('');
 	let isDraggingOver = $state(false);
 	let fileInputElement: HTMLInputElement | null = $state(null);
+	let promptTarget = $state<ChatApp | 'copy'>(loadPromptTarget());
+	let copiedPrompt = $state(false);
+
+	const targetApp = $derived(promptTarget === 'copy' ? null : CHAT_APPS.find((app) => app.id === promptTarget) ?? null);
+
+	async function sendPrompt(target: ChatApp | 'copy' = promptTarget): Promise<void> {
+		promptTarget = target;
+		savePromptTarget(target);
+		const prompt = newChartPrompt(chart.data.goal);
+		if (target === 'copy') {
+			try {
+				await navigator.clipboard.writeText(prompt);
+				copiedPrompt = true;
+				setTimeout(() => (copiedPrompt = false), 2000);
+				chart.say('Copied prompt for your chat app.');
+			} catch {
+				errorMessage = 'Could not copy the prompt here.';
+			}
+			return;
+		}
+		window.open(chatLink(target, prompt), '_blank', 'noopener');
+	}
 
 	const parsedChart = $derived(
-		rawText.trim() ? (parseChart(rawText) ?? parseText(rawText)) : null
+		rawText.trim() ? (parseChart(rawText) ?? parseDraftText(rawText) ?? parseText(rawText)) : null
 	);
 	const pillarCount = $derived(
 		parsedChart ? parsedChart.pillars.filter((pillar) => pillar.trim().length > 0).length : 0
@@ -136,11 +183,36 @@
 
 <Dialog
 	bind:open
-	title="Import chart"
-	description="Restore from a backup file, text outline, or clipboard."
+	title="Import or draft"
+	description="Restore a backup file, paste an outline, or draft a chart in your own chat app."
 	size="md"
 >
 	<div class="flex flex-col gap-3.5">
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-bg px-4 py-3 shadow-card">
+			<div class="min-w-0 flex-1">
+				<Eyebrow>Draft with AI</Eyebrow>
+				<p class="m-0 mt-0.5 text-[0.84rem] leading-snug text-pretty text-muted">
+					Copy a tailored prompt into Claude or ChatGPT, then paste the reply below.
+				</p>
+			</div>
+			<SplitButton
+				size="sm"
+				icon={targetApp ? targetApp.icon : copiedPrompt ? 'check' : 'copy'}
+				menuLabel="Other ways to open the prompt"
+				onclick={() => void sendPrompt()}
+			>
+				{#snippet label()}
+					{targetApp ? `Open in ${targetApp.label}` : copiedPrompt ? 'Copied prompt' : 'Copy prompt'}
+				{/snippet}
+				<MenuItem icon="copy" checked={promptTarget === 'copy'} onclick={() => void sendPrompt('copy')}>Copy prompt</MenuItem>
+				<MenuDivider />
+				<Eyebrow class="px-3 py-1">Open in a chat app</Eyebrow>
+				{#each CHAT_APPS as app (app.id)}
+					<MenuItem icon={app.icon} checked={promptTarget === app.id} onclick={() => void sendPrompt(app.id)}>{app.label}</MenuItem>
+				{/each}
+			</SplitButton>
+		</div>
+
 		<button
 			type="button"
 			class="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed p-4.5 text-center motion-safe:transition-[border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink {isDraggingOver

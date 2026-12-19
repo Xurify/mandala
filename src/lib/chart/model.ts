@@ -29,10 +29,6 @@ export type ActionMeta = {
 	done?: boolean;
 	doneAt?: string;
 	note?: string;
-	/** The card's notes on the board: longer than `note`, and kept off Today. */
-	details?: string;
-	lane?: 'todo' | 'doing';
-	rank?: number;
 };
 
 export type DayLog = {
@@ -41,51 +37,7 @@ export type DayLog = {
 	started?: boolean;
 	/** Local time of each tick, "HH:MM". */
 	at?: Record<ActionId, string>;
-	dropped?: ActionId[];
-	declined?: ActionId[];
-	/** As `id:key`. */
-	shown?: string[];
-	sessions?: Session[];
-	/** Lines written or reworded that day. */
-	wrote?: ActionId[];
 };
-
-export type SessionMode = 'active' | 'passive';
-
-export type Session = {
-	action: ActionId;
-	/** Local start, "HH:MM". */
-	at: string;
-	/** As they ran. `passive` ones count by `passiveWeight` wherever time is added up. */
-	minutes: number;
-	/** Left out for active: the person was at it. `passive` is a page playing in the background. */
-	mode?: SessionMode;
-	link?: string;
-};
-
-export const PASSIVE_WEIGHT = 0.5;
-export const PASSIVE_WEIGHTS = [0, 0.5, 1] as const;
-
-export function parsePassiveWeight(value: unknown): number | undefined {
-	return PASSIVE_WEIGHTS.find((weight) => weight === value);
-}
-
-/** `since` is epoch ms rather than a running count, so a reload, a phone asleep, or another tab reads the same time. */
-export type Timer = {
-	action?: ActionId;
-	since: number;
-	length?: number;
-	link?: string;
-};
-
-export type WeekReflection = {
-	note: string;
-	dismissed?: boolean;
-	savedAt?: string;
-};
-
-/** `day` is as `Date.getDay` gives it. */
-export type ReflectAt = { day: number; hour: number };
 
 /** Out of share links and published shares. Sync takes it to your own devices. */
 export type ChartBrief = {
@@ -125,15 +77,11 @@ export type ChartData = {
 	actionIds: ActionId[][];
 	meta?: Record<ActionId, ActionMeta>;
 	days?: Record<string, DayLog>;
-	weeks?: Record<string, WeekReflection>;
 	brief?: ChartBrief;
 	/** Keyed `p0` to `p7`. */
 	tools?: Record<string, Tool[]>;
 	icons?: Record<string, string>;
 	cleared?: Record<ActionId, ClearedAction>;
-	timer?: Timer;
-	/** How much a passive minute counts, 0 to 1. Left out means `PASSIVE_WEIGHT`. */
-	passiveWeight?: number;
 	/** The page this chart is published to, and the secret that updates or removes it. Travels only between your devices. */
 	share?: Share;
 };
@@ -184,17 +132,6 @@ export function parseTools(value: unknown): Record<string, Tool[]> | undefined {
 		if (tools.length > 0) out[key] = tools;
 	}
 	return Object.keys(out).length > 0 ? out : undefined;
-}
-
-export function parseTimer(value: unknown): Timer | undefined {
-	if (!value || typeof value !== 'object') return undefined;
-	const record = value as Record<string, unknown>;
-	if (typeof record.since !== 'number' || !Number.isFinite(record.since)) return undefined;
-	const timer: Timer = { since: record.since };
-	if (isId('action', record.action)) timer.action = record.action;
-	if (typeof record.length === 'number' && record.length > 0 && record.length <= 24 * 60) timer.length = record.length;
-	if (typeof record.link === 'string' && record.link.trim()) timer.link = record.link.trim();
-	return timer.action || timer.length ? timer : undefined;
 }
 
 export function parseShare(value: unknown): Share | undefined {
@@ -261,14 +198,7 @@ export function idOfKey(data: ChartData, key: string): ActionId | null {
 
 function pointedAt(data: ChartData, id: ActionId): boolean {
 	if (data.meta?.[id]) return true;
-	return Object.values(data.days ?? {}).some(
-		(log) =>
-			log.focus.includes(id) ||
-			log.checked.includes(id) ||
-			log.dropped?.includes(id) ||
-			log.declined?.includes(id) ||
-			log.sessions?.some((session) => session.action === id)
-	) || data.timer?.action === id;
+	return Object.values(data.days ?? {}).some((log) => log.focus.includes(id) || log.checked.includes(id));
 }
 
 function clearLine(data: ChartData, pillarIndex: number, slot: number, words: string): void {
@@ -367,17 +297,11 @@ export function withNewIds(data: ChartData): ChartData {
 							...log,
 							focus: list(log.focus)!,
 							checked: list(log.checked)!,
-							dropped: list(log.dropped),
-							declined: list(log.declined),
-							wrote: list(log.wrote),
-							at: keyed(log.at),
-							sessions: log.sessions?.map((session) => ({ ...session, action: swap(session.action) })),
-							shown: log.shown?.map((signature) => signature.replace(/action_[0-9a-z]{26}/g, (id) => swap(id as ActionId)))
+							at: keyed(log.at)
 						}
 					])
 				)
-			: undefined,
-		timer: copy.timer?.action ? { ...copy.timer, action: swap(copy.timer.action) } : copy.timer
+			: undefined
 	};
 }
 
@@ -547,13 +471,10 @@ export function parseChart(raw: string): ChartData | null {
 			actionIds,
 			meta: parseMeta(record.meta),
 			days: (record.days && typeof record.days === 'object' ? record.days : undefined) as Record<string, DayLog> | undefined,
-			weeks: (record.weeks && typeof record.weeks === 'object' ? record.weeks : undefined) as Record<string, WeekReflection> | undefined,
 			brief: parseBrief(record.brief),
 			tools: parseTools(record.tools),
 			icons: parseIcons(record.icons),
 			cleared: parseCleared(record.cleared, new Set(actionIds.flat())),
-			timer: parseTimer(record.timer),
-			passiveWeight: parsePassiveWeight(record.passiveWeight),
 			share: parseShare(record.share)
 		};
 	} catch {
@@ -787,34 +708,6 @@ export function todayKey(): string {
 	return dateKeyOf(new Date());
 }
 
-function dateOf(key: string): Date {
-	const [year, month, day] = key.split('-').map(Number);
-	return new Date(year!, month! - 1, day!, 12);
-}
-
-/**
- * The Monday of the week whose reflection is on offer: the week of the last offer time that has passed.
- * Before Sunday evening that is last week's, so a Monday morning still gets the week that just ended.
- */
-export function reflectionWeekOf(at: ReflectAt, now: Date = new Date()): string {
-	const monday = dateOf(weekStartKey(now));
-	const offer = new Date(monday);
-	offer.setDate(monday.getDate() + ((at.day + 6) % 7));
-	offer.setHours(at.hour, 0, 0, 0);
-	if (now.getTime() >= offer.getTime()) return weekStartKey(monday);
-	const previous = new Date(monday);
-	previous.setDate(monday.getDate() - 7);
-	return weekStartKey(previous);
-}
-
-export function weekHadTicks(data: ChartData, weekKey: string): boolean {
-	const start = dateOf(weekKey);
-	for (let offset = 0; offset < 7; offset++) {
-		if ((data.days?.[dateKeyOffset(offset, start)]?.checked.length ?? 0) > 0) return true;
-	}
-	return false;
-}
-
 export function dateKeyOffset(offset: number, base: Date = new Date()): string {
 	const date = new Date(base);
 	date.setDate(date.getDate() + offset);
@@ -860,8 +753,95 @@ export function getDayLog(data: ChartData, dateKey: string): DayLog {
 	return data.days?.[dateKey] ?? { focus: [], checked: [] };
 }
 
-export function getWeekReflection(data: ChartData, weekKey: string): WeekReflection {
-	return data.weeks?.[weekKey] ?? { note: '' };
+export type DoneChange = {
+	meta: Record<ActionId, Partial<ActionMeta>>;
+	days: Record<string, DayLog>;
+};
+
+export function finishedOn(data: ChartData, id: ActionId, dateKey: string): boolean {
+	if (data.days?.[dateKey]?.checked.includes(id)) return true;
+	const meta = data.meta?.[id];
+	return !isRoutine(meta) && meta?.done === true && meta.doneAt === dateKey;
+}
+
+function editDay(change: DoneChange, data: ChartData, dateKey: string, edit: (log: DayLog) => DayLog): void {
+	const current = change.days[dateKey] ?? data.days?.[dateKey] ?? { focus: [], checked: [] };
+	change.days[dateKey] = edit(current);
+}
+
+function tickDay(id: ActionId, time: string): (log: DayLog) => DayLog {
+	return (log) => ({
+		...log,
+		checked: log.checked.includes(id) ? log.checked : [...log.checked, id],
+		at: log.at?.[id] ? log.at : { ...log.at, [id]: time }
+	});
+}
+
+function untickDay(id: ActionId): (log: DayLog) => DayLog {
+	return (log) => {
+		const at = { ...log.at };
+		delete at[id];
+		return {
+			...log,
+			checked: log.checked.filter((each) => each !== id),
+			at: Object.keys(at).length > 0 ? at : undefined
+		};
+	};
+}
+
+/** A plain action becomes a milestone, so once done it leaves Today's picks. */
+export function finish(
+	data: ChartData,
+	id: ActionId,
+	today: string = todayKey(),
+	time: string = clockOf(new Date())
+): DoneChange {
+	const change: DoneChange = { meta: {}, days: {} };
+	const meta = data.meta?.[id];
+	if (!isRoutine(meta) && !(meta?.done && meta.doneAt === today)) {
+		change.meta[id] = { kind: meta?.kind ?? 'milestone', done: true, doneAt: today };
+		if (meta?.done && meta.doneAt) editDay(change, data, meta.doneAt, untickDay(id));
+	}
+	editDay(change, data, today, tickDay(id, time));
+	return change;
+}
+
+export function reopen(data: ChartData, id: ActionId, today: string = todayKey()): DoneChange {
+	const change: DoneChange = { meta: {}, days: {} };
+	const meta = data.meta?.[id];
+	if (isRoutine(meta)) {
+		editDay(change, data, today, untickDay(id));
+	} else if (meta?.done) {
+		change.meta[id] = { done: false, doneAt: undefined };
+		if (meta.doneAt) editDay(change, data, meta.doneAt, untickDay(id));
+	}
+	return change;
+}
+
+export function applyChange(data: ChartData, change: DoneChange): boolean {
+	const days = Object.keys(change.days);
+	if (Object.keys(change.meta).length === 0 && days.length === 0) return false;
+	for (const [id, patch] of Object.entries(change.meta)) setMeta(data, id as ActionId, patch);
+	if (days.length > 0) data.days = { ...data.days, ...change.days };
+	return true;
+}
+
+export function leftToday(data: ChartData, today: string = todayKey()): number {
+	const focus = new Set(data.days?.[today]?.focus ?? []);
+	let left = 0;
+	for (let pillarIndex = 0; pillarIndex < 8; pillarIndex++) {
+		for (let slot = 0; slot < 8; slot++) {
+			if (!(data.actions[pillarIndex]?.[slot] ?? '').trim()) continue;
+			const id = idAt(data, pillarIndex, slot);
+			const meta = data.meta?.[id];
+			if (isRoutine(meta)) {
+				if (!finishedOn(data, id, today)) left += 1;
+			} else if (focus.has(id) && isOpenFocus(meta) && !finishedOn(data, id, today)) {
+				left += 1;
+			}
+		}
+	}
+	return left;
 }
 
 export function pillarActivityLast7(data: ChartData): number[] {

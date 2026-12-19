@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { chart } from '$lib/chart/chart.svelte';
-	import { HUES, idAt, isOpenFocus, isRoutine, isUrl, dateKeyOffset } from '$lib/chart/model';
+	import { HUES, dateKeyOffset, finishedOn, idAt, isOpenFocus, isRoutine, isUrl } from '$lib/chart/model';
 	import type { ActionId, ActionMeta } from '$lib/chart/model';
 	import DaySeal from './DaySeal.svelte';
 	import FocusPicker from './FocusPicker.svelte';
@@ -8,18 +8,9 @@
 	import ToolFace from './ToolFace.svelte';
 	import IconButton from './ui/IconButton.svelte';
 	import { byLastOpened, shelfOf } from '$lib/chart/tools';
-	import { dealFirst, finishedOn } from '$lib/chart/board';
-	import { welcomeBack } from '$lib/chart/helper';
-	import { readyChime } from '$lib/chart/chime';
-	import { BLOCK_MINUTES, elapsedMs, formatMinutes, minutesOn, ringShare } from '$lib/chart/timer';
-	import TimerRing from './TimerRing.svelte';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
 	import Eyebrow from './ui/Eyebrow.svelte';
-	import Menu from './ui/Menu.svelte';
-	import MenuDivider from './ui/MenuDivider.svelte';
-	import MenuItem from './ui/MenuItem.svelte';
-	import Notice from './ui/Notice.svelte';
 	import { cn } from './ui/cn';
 
 	const dateKey = chart.today;
@@ -55,19 +46,6 @@
 
 	const pickable = $derived(allActions.filter((entry) => isOpenFocus(entry.meta)));
 
-	let minuteNow = $state(Date.now());
-	$effect(() => {
-		if (!chart.timer) return;
-		minuteNow = Date.now();
-		const interval = setInterval(() => (minuteNow = Date.now()), 15_000);
-		return () => clearInterval(interval);
-	});
-
-	function startTimer(action: ActionId, length?: number): void {
-		readyChime();
-		chart.startTimer(action, length);
-	}
-
 	function openKeys(keys: ActionId[]): ActionId[] {
 		return keys.filter((key) => {
 			const entry = allActions.find((action) => action.id === key);
@@ -75,7 +53,9 @@
 		});
 	}
 
-	const pickerActions = $derived([...pickable].sort((a, b) => dealFirst(a.meta, b.meta)));
+	const pickerActions = $derived(
+		[...pickable].sort((left, right) => Number(Boolean(right.meta?.pinned)) - Number(Boolean(left.meta?.pinned)))
+	);
 
 	const ticked = (key: ActionId): boolean => finishedOn(chart.data, key, dateKey);
 
@@ -142,11 +122,10 @@
 	}
 
 	const picking = $derived(allActions.length > 0 && !confirmed && pickable.length > 0);
-	const back = $derived(welcomeBack(chart.data));
 
 	const heading = $derived.by((): string => {
 		if (confirmed && focusEntries.length > 0) return "Today's focus";
-		if (picking) return back ? 'Welcome back' : 'Pick three for today';
+		if (picking) return 'Pick three for today';
 		return 'Today';
 	});
 
@@ -223,93 +202,53 @@
 	{@const isChecked = ticked(entry.id)}
 	{@const justChecked = justCheckedKey === entry.id}
 	{@const shelf = shelfRows.has(entry.id) ? byLastOpened(shelfOf(chart.data, entry.pillarIndex)) : []}
-	{@const timed = chart.timer?.action === entry.id ? chart.timer : null}
-	{@const spent = minutesOn(chart.data, dateKey, entry.id)}
 	<div class="group/row flex flex-col">
 		<div class="flex items-center gap-0.5">
-		<button
-			type="button"
-			class={cn(rowClass, 'min-w-0 flex-1')}
-			onclick={() => toggleChecked(entry.id)}
-			aria-pressed={isChecked}
-		>
-			<span
-				class={cn(
-					'flex size-5 shrink-0 items-center justify-center rounded-full border-2 motion-safe:transition-[border-color] motion-safe:duration-150',
-					isChecked
-						? 'border-accent bg-accent text-on-accent'
-						: 'border-line bg-transparent group-hover:border-muted',
-					justChecked && 'origin-center motion-safe:animate-check-settle'
-				)}
-				aria-hidden="true"
-			>
-				{#if isChecked}
-					<Icon
-						name="check"
-						size={12}
-						strokeWidth={2.5}
-						class={justChecked ? 'origin-center motion-safe:animate-check-in' : ''}
-					/>
-				{/if}
-			</span>
-			<span
-				class={cn(
-					'min-w-0 flex-1 text-[0.95rem] font-medium leading-5 motion-safe:transition-colors motion-safe:duration-200',
-					isChecked && 'text-muted line-through'
-				)}>{entry.text}</span>
-			<span
-				class={cn(
-					'pip size-2 shrink-0 rounded-full motion-safe:transition-opacity motion-safe:duration-200',
-					isChecked && 'opacity-40'
-				)}
-				style:--pip-h={HUES[entry.pillarIndex]}
-				title={entry.pillarName}
-				aria-hidden="true"
-			></span>
-			<span class="sr-only">, {entry.pillarName}</span>
-		</button>
-		{#if timed}
-			{@const minutes = Math.floor(elapsedMs(timed, minuteNow) / 60_000)}
 			<button
 				type="button"
-				class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink coarse:size-11"
-				aria-label="{timed.length ? 'Stop the block' : 'Stop the stopwatch'} on {entry.text}, {minutes === 1 ? '1 minute' : `${minutes} minutes`} so far"
-				title={timed.length ? 'Stop the block' : 'Stop the stopwatch'}
-				onclick={() => chart.stopTimer()}
+				class={cn(rowClass, 'min-w-0 flex-1')}
+				onclick={() => toggleChecked(entry.id)}
+				aria-pressed={isChecked}
 			>
-				<TimerRing share={ringShare(timed, minuteNow)} hue={HUES[entry.pillarIndex]} class="size-6" />
+				<span
+					class={cn(
+						'flex size-5 shrink-0 items-center justify-center rounded-full border-2 motion-safe:transition-[border-color] motion-safe:duration-150',
+						isChecked
+							? 'border-accent bg-accent text-on-accent'
+							: 'border-line bg-transparent group-hover:border-muted',
+						justChecked && 'origin-center motion-safe:animate-check-settle'
+					)}
+					aria-hidden="true"
+				>
+					{#if isChecked}
+						<Icon
+							name="check"
+							size={12}
+							strokeWidth={2.5}
+							class={justChecked ? 'origin-center motion-safe:animate-check-in' : ''}
+						/>
+					{/if}
+				</span>
+				<span
+					class={cn(
+						'min-w-0 flex-1 text-[0.95rem] font-medium leading-5 motion-safe:transition-colors motion-safe:duration-200',
+						isChecked && 'text-muted line-through'
+					)}>{entry.text}</span>
+				<span
+					class={cn(
+						'pip size-2 shrink-0 rounded-full motion-safe:transition-opacity motion-safe:duration-200',
+						isChecked && 'opacity-40'
+					)}
+					style:--pip-h={HUES[entry.pillarIndex]}
+					title={entry.pillarName}
+					aria-hidden="true"
+				></span>
+				<span class="sr-only">, {entry.pillarName}</span>
 			</button>
-		{:else}
-			<Menu label="Time on {entry.text}">
-				{#snippet trigger({ expanded, toggle })}
-					<IconButton
-						icon="timer"
-						label="Time on {entry.text}"
-						class="size-10 text-muted hover:text-text coarse:size-11 can-hover:opacity-0 can-hover:group-hover/row:opacity-100 can-hover:focus-visible:opacity-100 can-hover:aria-expanded:opacity-100"
-						aria-haspopup="menu"
-						aria-expanded={expanded}
-						onclick={toggle}
-					/>
-				{/snippet}
-				<MenuItem icon="timer" badge="until you stop" onclick={() => startTimer(entry.id)}>Stopwatch</MenuItem>
-				<MenuItem icon="hourglass" badge="{BLOCK_MINUTES} min, then a break" onclick={() => startTimer(entry.id, BLOCK_MINUTES)}>Focus block</MenuItem>
-				<MenuDivider />
-				<MenuItem icon="plus" onclick={() => (chart.loggingTime = { action: entry.id })}>Log time</MenuItem>
-				{#if spent > 0}
-					<MenuDivider />
-					<MenuItem icon="trash" tone="danger" badge={formatMinutes(spent)} onclick={() => chart.removeTime(dateKey, entry.id)}>Remove time entry</MenuItem>
-				{/if}
-			</Menu>
-		{/if}
 		</div>
-		{#if shelf.length > 0 || entry.meta?.note || spent > 0}
+		{#if shelf.length > 0 || entry.meta?.note}
 			<!-- Lined up under the text: the row's padding, the check, and the gap between them. -->
 			<div class="-mt-0.5 flex min-w-0 flex-col gap-0.5 ps-[46px] pe-3 pb-2.5">
-				{#if spent > 0}
-					<span class="flex items-center gap-1 text-[0.78rem] leading-snug text-muted tabular-nums">
-						<Icon name="clock" size={12} />{formatMinutes(spent)} today
-					</span>
-				{/if}
 				{#if shelf.length > 0}
 					<div class="flex min-w-0 items-start gap-1 rounded-[16px] bg-bg p-1.5 pe-1" role="group" aria-label="{entry.pillarName} shelf">
 						<ul class="m-0 flex min-w-0 flex-1 list-none flex-col gap-0.5 p-0">
@@ -380,27 +319,13 @@
 
 <div
 	class={cn(
-		'mx-auto w-full px-4 py-6 max-[900px]:px-0 max-[900px]:py-2',
-		picking && !closed ? 'max-w-[1040px]' : 'max-w-[620px]'
+		'mx-auto w-full px-4 py-6 @container max-[900px]:px-0 max-[900px]:py-2',
+		picking && !closed ? 'max-w-[820px]' : 'max-w-[620px]'
 	)}
 >
 	{#if closed}
 		<div class="mx-auto mb-2 flex w-full max-w-[520px] justify-end max-[900px]:mb-1">
 			<Button size="sm" variant="ghost" icon="calendar" onclick={() => chart.setViewMode('calendar')}>Calendar</Button>
-		</div>
-	{/if}
-	{#if chart.weekReflectionDue}
-		<div class={cn('mb-5', picking && !closed ? 'max-w-full' : 'mx-auto max-w-[520px]')}>
-			<Notice>
-				{#snippet children()}
-					Take a moment to reflect on your week.
-				{/snippet}
-				{#snippet action()}
-					<Button size="sm" variant="soft" onclick={() => (chart.reflecting = true)}>
-						Reflect
-					</Button>
-				{/snippet}
-			</Notice>
 		</div>
 	{/if}
 
@@ -501,7 +426,7 @@
 							{heading}
 						</h2>
 						<p class="m-0 mt-1.5 max-w-[52ch] text-[0.95rem] text-pretty text-muted">
-							{back ? 'One action is enough to start again. Pick more if you like.' : 'Three actions from your chart, small enough to finish today.'}
+							Three actions from your chart, small enough to finish today.
 						</p>
 					</div>
 				</header>
@@ -597,7 +522,6 @@
 		</section>
 		{@render alsoToday('mt-4')}
 	{/if}
-
 </div>
 
 <Dialog

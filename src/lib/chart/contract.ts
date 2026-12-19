@@ -1,4 +1,4 @@
-import type { ActionMeta, ChartBrief, ChartData, ClearedAction, DayLog, Session, Share, Timer, Tool, WeekReflection } from './model.ts';
+import type { ActionMeta, ChartBrief, ChartData, ClearedAction, DayLog, Share, Tool } from './model.ts';
 
 /**
  * Where each piece of saved data may travel. `shared`: with anyone, by link or published share, and between your
@@ -8,7 +8,7 @@ import type { ActionMeta, ChartBrief, ChartData, ClearedAction, DayLog, Session,
  *
  * Every field of the saved chart is placed here, and the `Record<keyof …>` types make a new field fail
  * `bun run check` until it is. `contract.test.ts` holds `forSharing`, `withoutHistory` and the browser's storage
- * to this list. What cloud sync still needs is in `docs/sync.md`.
+ * to this list.
  */
 export type Reach = 'shared' | 'asked' | 'yours' | 'device';
 
@@ -26,13 +26,10 @@ export const CHART: Record<keyof ChartData, Reach> = {
 	actionIds: 'shared',
 	meta: 'shared',
 	days: 'yours',
-	weeks: 'yours',
 	tools: 'shared',
 	brief: 'yours',
 	icons: 'yours',
 	cleared: 'yours',
-	timer: 'yours',
-	passiveWeight: 'yours',
 	share: 'yours'
 };
 
@@ -44,13 +41,10 @@ export const CHART_PART: Record<keyof ChartData, Part> = {
 	actionIds: 'plan',
 	meta: 'plan',
 	days: 'history',
-	weeks: 'history',
 	tools: 'plan',
 	brief: 'plan',
 	icons: 'plan',
 	cleared: 'history',
-	timer: 'history',
-	passiveWeight: 'plan',
 	share: 'history'
 };
 
@@ -59,10 +53,7 @@ export const ACTION_META: Record<keyof ActionMeta, Reach> = {
 	pinned: 'shared',
 	done: 'yours',
 	doneAt: 'yours',
-	note: 'asked',
-	details: 'asked',
-	lane: 'yours',
-	rank: 'yours'
+	note: 'asked'
 };
 
 export const META_PART: Record<keyof ActionMeta, Part> = {
@@ -70,43 +61,14 @@ export const META_PART: Record<keyof ActionMeta, Part> = {
 	pinned: 'plan',
 	done: 'history',
 	doneAt: 'history',
-	note: 'plan',
-	details: 'plan',
-	lane: 'history',
-	rank: 'history'
+	note: 'plan'
 };
 
 export const DAY_LOG: Record<keyof DayLog, Reach> = {
 	focus: 'yours',
 	checked: 'yours',
 	started: 'yours',
-	at: 'yours',
-	dropped: 'yours',
-	declined: 'yours',
-	shown: 'yours',
-	sessions: 'yours',
-	wrote: 'yours'
-};
-
-export const SESSION: Record<keyof Session, Reach> = {
-	action: 'yours',
-	at: 'yours',
-	minutes: 'yours',
-	mode: 'yours',
-	link: 'yours'
-};
-
-export const TIMER: Record<keyof Timer, Reach> = {
-	action: 'yours',
-	since: 'yours',
-	length: 'yours',
-	link: 'yours'
-};
-
-export const WEEK: Record<keyof WeekReflection, Reach> = {
-	note: 'yours',
-	dismissed: 'yours',
-	savedAt: 'yours'
+	at: 'yours'
 };
 
 export const TOOL: Record<keyof Tool, Reach> = {
@@ -165,20 +127,14 @@ export function narrowed(data: ChartData, keepMeta: (field: keyof ActionMeta) =>
 export const BROWSER_KEYS: Record<string, string> = {
 	'mandala-library-v1': 'Every chart, the open one, and the trash. Cloud sync carries the charts, not the open one',
 	'mandala-held': 'Charts this version could not read, set aside before the library was written back',
-	'mandala-sync-key': 'The sync key: it finds this person\'s charts on the server and seals them. Never leaves the device but by the person\'s hand',
-	'mandala-sync-v2': 'Device sync: how far it has read, and a fingerprint of each chart as it last agreed with the server',
+	'mandala-sync-v3': 'Account sync: the signed-in user id and a fingerprint of each chart as it last agreed with Convex',
 	'mandala-share-state-v1': 'Where an earlier build kept which charts were published from here. Read once, moved onto each chart as `share`, and removed',
 	'mandala-share-secrets-v1': 'Where an earlier build kept the secret for each published page. Read once with the state above, and removed',
-	mandala_reflect: 'The day and hour the weekly reflection is offered',
 	mandala_start_sheet: 'The chart being written from the center out, and the preset it borrowed from',
 	mandala_view_mode: 'The view last open',
 	mandala_view_scale: 'Fit or Large',
 	mandala_goal_fit: 'Measured goal text sizes, so the goal does not resize after paint',
-	mandala_prompt_target: 'Where Bindu sends a prompt: the clipboard, or a chat app',
-	mandala_bindu: 'Off when the person turned Bindu off',
-	mandala_ai_consent: 'Whether the person agreed to the app sending their chart to the AI provider they connect',
-	mandala_ai_provider: 'The AI provider the person connected, its key, and a model. Never synced, shared, or exported',
-	mandala_openrouter_verifier: 'Session only: the one-time secret for an OpenRouter sign-in in progress',
+	mandala_prompt_target: 'Where a draft prompt goes: the clipboard, or a chat app',
 	theme: 'Light, dark, or the system',
 	accent: 'The accent, when not the default'
 };

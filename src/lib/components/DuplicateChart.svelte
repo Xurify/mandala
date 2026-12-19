@@ -3,7 +3,6 @@
 	import { chart } from '$lib/chart/chart.svelte';
 	import { hasHistory, historyOf, UNTITLED } from '$lib/chart/library';
 	import { TEXT_MAX } from '$lib/chart/model';
-	import { formatMinutes } from '$lib/chart/timer';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
 	import { textField } from './ui/styles';
@@ -17,12 +16,10 @@
 	const past = $derived(open && hasHistory(chart.data) ? historyOf(chart.data) : null);
 	const detail = $derived.by(() => {
 		if (!past) return '';
-		const logged = past.minutes > 0 ? `${formatMinutes(past.minutes)} logged` : '';
-		if (past.finished === 0 && !logged) return 'The board, reflections, and links already opened.';
+		if (past.finished === 0) return 'Done marks and links already opened.';
 		const things = past.finished === 1 ? '1 thing' : `${past.finished} things`;
 		const days = past.days === 1 ? '1 day' : `${past.days} days`;
-		const line = past.finished === 0 ? logged : `${things} finished on ${days}${logged ? `, ${logged}` : ''}`;
-		return `${line}. The calendar would count them twice.`;
+		return `${things} finished on ${days}. The calendar would count them twice.`;
 	});
 
 	$effect(() => {

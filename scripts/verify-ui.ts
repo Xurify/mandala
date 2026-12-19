@@ -364,7 +364,7 @@ async function offlineLaunch(browser: Browser): Promise<Finding[]> {
 	await first.close();
 	await context.setOffline(true);
 
-	for (const path of ['/', 'today', 'board', 'calendar', '/s/share_demo']) {
+	for (const path of ['/', 'today', 'calendar', '/s/share_demo']) {
 		const page = await context.newPage();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));

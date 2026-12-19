@@ -373,17 +373,17 @@ describe('hasHistory', () => {
 });
 
 describe('historyOf', () => {
-	it('counts what was finished, on how many days, and the time, as the calendar does', () => {
+	it('counts what was finished and on how many days, as the calendar does', () => {
 		const data = slotted(emptyChart());
 		data.actions[0]![0] = 'Read 10 pages';
 		data.actions[0]![1] = 'Write a page';
 		data.days = {
-			'2026-10-15': { focus: [A.a0_0], checked: [A.a0_0, A.a0_1], sessions: [{ action: A.a0_0, at: '09:00', minutes: 30 }] },
+			'2026-10-15': { focus: [A.a0_0], checked: [A.a0_0, A.a0_1] },
 			'2026-10-16': { focus: [A.a0_1], checked: [] },
-			'2026-10-17': { focus: [], checked: [A.a0_0], sessions: [{ action: A.a0_1, at: '18:00', minutes: 15 }] }
+			'2026-10-17': { focus: [], checked: [A.a0_0] }
 		};
-		expect(historyOf(data)).toEqual({ finished: 3, days: 2, minutes: 45 });
-		expect(historyOf(emptyChart())).toEqual({ finished: 0, days: 0, minutes: 0 });
+		expect(historyOf(data)).toEqual({ finished: 3, days: 2 });
+		expect(historyOf(emptyChart())).toEqual({ finished: 0, days: 0 });
 	});
 });
 

@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 import { precacheSkip } from './scripts/precache-skip.ts';
 
 export default defineConfig({
+	envPrefix: ['VITE_', 'PUBLIC_'],
 	define: { __PRECACHE_SKIP__: '[]' },
 	plugins: [
 		precacheSkip(),

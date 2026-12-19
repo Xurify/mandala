@@ -12,18 +12,15 @@ const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('the sync contract', () => {
 	const tool: Tool = { id: 't', url: 'https://youtu.be/x', title: 'X', opened: ['2026-10-01'] };
-	const meta: ActionMeta = { kind: 'milestone', pinned: true, done: true, doneAt: '2026-10-01', note: 'Page 40', details: 'Ask Ana', lane: 'doing', rank: 0 };
+	const meta: ActionMeta = { kind: 'milestone', pinned: true, done: true, doneAt: '2026-10-01', note: 'Page 40' };
 	const full = (): ChartData => ({
 		...slotted(emptyChart()),
 		meta: { [A.a0_0]: { ...meta } },
-		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0], sessions: [{ action: A.a0_0, at: '07:00', minutes: 30, mode: 'passive' }] } },
-		weeks: { '2026-09-28': { note: 'A good week' } },
+		days: { '2026-10-01': { focus: [A.a0_0], checked: [A.a0_0] } },
 		tools: { p0: [{ ...tool }] },
 		brief: { timeline: 'October' },
 		icons: { 'youtu.be': 'data:image/png;base64,AAAA' },
 		cleared: { [`action_${'0'.repeat(24)}99`]: { text: 'An old line', pillar: 0, slot: 1 } },
-		timer: { action: A.a0_0, since: 1_000, length: 25 },
-		passiveWeight: 1,
 		share: { id: 'share_01m5qnzqnce1vrm4awy56y2tbk', secret: 's3cret', updatedAt: 1_000, auto: true, notes: true }
 	});
 
@@ -48,7 +45,7 @@ describe('the sync contract', () => {
 		for (const [field, reach] of Object.entries(ACTION_META)) {
 			expect(asked[field as keyof ActionMeta] !== undefined, field).toBe(reach === 'shared' || reach === 'asked');
 		}
-		expect(asked).toEqual({ kind: 'milestone', pinned: true, note: 'Page 40', details: 'Ask Ana' });
+		expect(asked).toEqual({ kind: 'milestone', pinned: true, note: 'Page 40' });
 	});
 
 	it('copies a chart fresh: the plan and its setup, none of the history', () => {
