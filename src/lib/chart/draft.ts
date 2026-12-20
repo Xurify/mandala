@@ -31,16 +31,10 @@ export const METHOD = [
 	'2. Control. It is a behaviour this person can do. "Post two videos a day" passes. "Get 10 million views" fails. A finish time, a grade, or a follower count stays out of the pillars and actions. It may sit in the center.',
 	'If a named aim is a result, write the behaviour that produces it, and keep the aim recognizable.',
 	'',
-	'[Don\'t]',
+	"[Don't]",
 	'- Do not stop at the wish. "I want top grades" is the center, not a plan.',
-	'- Do not fill a line with a nice-to-have. If it would not change the outcome, leave it out.',
-	'- Do not write one habit twice. "Study 30 minutes a day" and "study 5 hours a week" are the same driver.',
-	'- Do not write a line you cannot mark done. "Do better in geography" fails. "Ask more questions" fails, because there is always one more.',
-	'- Do not write a result this person cannot control. "Get 10 million views a month" fails. A finish time, a grade, or a follower count is not a pillar or an action.',
-	'- Do not restate a pillar as its eight actions.',
-	'- Do not merge two named aims into one pillar.',
 	'- Do not use "work hard", "be successful", or "stay positive".',
-	'- Do not return only the first week. The first week uses five to eight actions, chosen after this chart exists. The chart itself still holds all 64. Do not add a ranking or a starter list.'
+	'- Do not return only the first week. The chart holds all 64; do not add a ranking or a starter list.'
 ];
 
 const PROMPT_METHOD = [
@@ -128,24 +122,45 @@ export function chartFromDraft(value: unknown): ChartData | null {
 	return chart;
 }
 
-export type ChatApp = 'claude' | 'chatgpt' | 'gemini' | 'mistral' | 'perplexity' | 'grok';
+export type ChatApp = 'claude' | 'chatgpt' | 'gemini' | 'mistral' | 'grok';
 
-/** The chat apps that take a prompt in the link, in the order they are offered. None of them documents it. */
-export const CHAT_APPS: readonly { id: ChatApp; label: string; url: string; icon: 'claude' | 'openai' | 'gemini' | 'mistral' | 'perplexity' | 'grok' }[] = [
-	{ id: 'claude', label: 'Claude', url: 'https://claude.ai/new?q=', icon: 'claude' },
-	{ id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/?q=', icon: 'openai' },
-	{ id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com/app?q=', icon: 'gemini' },
-	{ id: 'mistral', label: 'Mistral', url: 'https://chat.mistral.ai/chat?q=', icon: 'mistral' },
-	{ id: 'perplexity', label: 'Perplexity', url: 'https://www.perplexity.ai/search?q=', icon: 'perplexity' },
-	{ id: 'grok', label: 'Grok', url: 'https://grok.com/?q=', icon: 'grok' }
+export type ChatAppEntry = {
+	id: ChatApp;
+	label: string;
+	url: string;
+	queryParam?: string;
+	icon: 'claude' | 'openai' | 'gemini' | 'mistral' | 'grok';
+};
+
+/** Encoded URL ceiling before falling back to opening the bare app and relying on clipboard paste. */
+export const CHAT_URL_MAX = 6000;
+
+/**
+ * Chat apps offered for drafting a chart. Apps with `queryParam` prefill via URL when the encoded link fits;
+ * Gemini ignores URL query parameters, so it opens bare and expects a clipboard paste.
+ */
+export const CHAT_APPS: readonly ChatAppEntry[] = [
+	{ id: 'claude', label: 'Claude', url: 'https://claude.ai/new', queryParam: 'q', icon: 'claude' },
+	{ id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/', queryParam: 'q', icon: 'openai' },
+	{ id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com/app', icon: 'gemini' },
+	{ id: 'mistral', label: 'Mistral', url: 'https://chat.mistral.ai/chat', queryParam: 'q', icon: 'mistral' },
+	{ id: 'grok', label: 'Grok', url: 'https://grok.com/', queryParam: 'q', icon: 'grok' }
 ];
 
 export function isChatApp(value: unknown): value is ChatApp {
 	return CHAT_APPS.some((app) => app.id === value);
 }
 
+export function chatLaunch(app: ChatApp, prompt: string): { url: string; prefilled: boolean } {
+	const entry = CHAT_APPS.find((item) => item.id === app)!;
+	if (!entry.queryParam) return { url: entry.url, prefilled: false };
+	const fullUrl = `${entry.url}?${entry.queryParam}=${encodeURIComponent(prompt)}`;
+	if (fullUrl.length > CHAT_URL_MAX) return { url: entry.url, prefilled: false };
+	return { url: fullUrl, prefilled: true };
+}
+
 export function chatLink(app: ChatApp, prompt: string): string {
-	return `${CHAT_APPS.find((entry) => entry.id === app)!.url}${encodeURIComponent(prompt)}`;
+	return chatLaunch(app, prompt).url;
 }
 
 export function reviewPrompt(data: ChartData): string {

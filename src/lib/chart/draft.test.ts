@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartFromDraft, chatLink, fillPrompt, newChartPrompt, parseDraftText, reviewPrompt } from './draft.ts';
+import { CHAT_APPS, CHAT_URL_MAX, chartFromDraft, chatLaunch, chatLink, fillPrompt, isChatApp, newChartPrompt, parseDraftText, reviewPrompt } from './draft.ts';
 import { emptyChart } from './model.ts';
 
 const sample = {
@@ -105,13 +105,40 @@ describe('the brief in a reply', () => {
 	});
 });
 
-describe('chatLink', () => {
-	it('opens a chat app with the prompt in its box', () => {
+describe('chatLink and chatLaunch', () => {
+	it('prefills chat apps that support query params and keeps newChartPrompt under the URL cap', () => {
 		const prompt = 'Help me & "plan"';
-		expect(chatLink('claude', prompt)).toBe(`https://claude.ai/new?q=${encodeURIComponent(prompt)}`);
+		expect(chatLaunch('claude', prompt)).toEqual({
+			url: `https://claude.ai/new?q=${encodeURIComponent(prompt)}`,
+			prefilled: true
+		});
 		expect(chatLink('chatgpt', prompt)).toBe(`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`);
-		expect(chatLink('claude', newChartPrompt('Speak Slovak')).length).toBeLessThan(8000);
 		expect(chatLink('grok', 'hi')).toBe('https://grok.com/?q=hi');
+
+		const draftLaunch = chatLaunch('claude', newChartPrompt('Speak Slovak'));
+		expect(draftLaunch.prefilled).toBe(true);
+		expect(draftLaunch.url.length).toBeLessThan(CHAT_URL_MAX);
+	});
+
+	it('opens Gemini bare without a broken query parameter', () => {
+		expect(chatLaunch('gemini', newChartPrompt('Speak Slovak'))).toEqual({
+			url: 'https://gemini.google.com/app',
+			prefilled: false
+		});
+		expect(chatLink('gemini', 'hi')).toBe('https://gemini.google.com/app');
+	});
+
+	it('falls back to the bare app URL when an encoded prompt exceeds the URL cap', () => {
+		const huge = 'a'.repeat(CHAT_URL_MAX + 1);
+		expect(chatLaunch('claude', huge)).toEqual({
+			url: 'https://claude.ai/new',
+			prefilled: false
+		});
+	});
+
+	it('does not offer Perplexity', () => {
+		expect(isChatApp('perplexity')).toBe(false);
+		expect(CHAT_APPS.map((app) => app.id)).toEqual(['claude', 'chatgpt', 'gemini', 'mistral', 'grok']);
 	});
 });
 
