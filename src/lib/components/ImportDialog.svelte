@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { chart } from '$lib/chart/chart.svelte';
-	import { CHAT_APPS, chatLink, isChatApp, newChartPrompt, parseDraftText, type ChatApp } from '$lib/chart/draft';
+	import { CHAT_APPS, chatLaunch, isChatApp, newChartPrompt, parseDraftText, type ChatApp } from '$lib/chart/draft';
 	import { parseChart, parseText, type ChartData } from '$lib/chart/model';
 	import Button from './ui/Button.svelte';
 	import Dialog from './ui/Dialog.svelte';
@@ -44,25 +44,52 @@
 	let fileInputElement: HTMLInputElement | null = $state(null);
 	let promptTarget = $state<ChatApp | 'copy'>(loadPromptTarget());
 	let copiedPrompt = $state(false);
+	let handoff = $state<{ label: string; url: string; prefilled: boolean; copied: boolean } | null>(null);
+	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const targetApp = $derived(promptTarget === 'copy' ? null : CHAT_APPS.find((app) => app.id === promptTarget) ?? null);
 
 	async function sendPrompt(target: ChatApp | 'copy' = promptTarget): Promise<void> {
+		errorMessage = '';
 		promptTarget = target;
 		savePromptTarget(target);
 		const prompt = newChartPrompt(chart.data.goal);
-		if (target === 'copy') {
+
+		// Copy before opening a tab so the document keeps focus for Clipboard API permission checks.
+		let copied = false;
+		if (navigator.clipboard?.writeText) {
 			try {
 				await navigator.clipboard.writeText(prompt);
+				copied = true;
+			} catch {}
+		}
+
+		if (target === 'copy') {
+			handoff = null;
+			if (copied) {
 				copiedPrompt = true;
-				setTimeout(() => (copiedPrompt = false), 2000);
+				if (copiedTimer) clearTimeout(copiedTimer);
+				copiedTimer = setTimeout(() => {
+					copiedPrompt = false;
+					copiedTimer = null;
+				}, 2000);
 				chart.say('Copied prompt for your chat app.');
-			} catch {
+			} else {
 				errorMessage = 'Could not copy the prompt here.';
 			}
 			return;
 		}
-		window.open(chatLink(target, prompt), '_blank', 'noopener');
+
+		const app = CHAT_APPS.find((entry) => entry.id === target);
+		if (!app) return;
+		const launch = chatLaunch(target, prompt);
+		handoff = { label: app.label, url: launch.url, prefilled: launch.prefilled, copied };
+		window.open(launch.url, '_blank', 'noopener');
+		if (!launch.prefilled) {
+			chart.say(copied ? `Copied prompt and opened ${app.label}.` : `Opened ${app.label}.`);
+		} else {
+			chart.say(copied ? `Opened ${app.label} and copied prompt.` : `Opened ${app.label}.`);
+		}
 	}
 
 	const parsedChart = $derived(
@@ -85,6 +112,12 @@
 		rawText = '';
 		errorMessage = '';
 		isDraggingOver = false;
+		handoff = null;
+		copiedPrompt = false;
+		if (copiedTimer) {
+			clearTimeout(copiedTimer);
+			copiedTimer = null;
+		}
 	}
 
 	$effect(() => {
@@ -191,8 +224,29 @@
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-bg px-4 py-3 shadow-card">
 			<div class="min-w-0 flex-1">
 				<Eyebrow>Draft with AI</Eyebrow>
-				<p class="m-0 mt-0.5 text-[0.84rem] leading-snug text-pretty text-muted">
-					Copy a tailored prompt into Claude or ChatGPT, then paste the reply below.
+				<p class="m-0 mt-0.5 text-[0.84rem] leading-snug text-pretty text-muted" aria-live="polite">
+					{#if handoff}
+						{#snippet appLink(url: string, label: string)}
+							<a
+								href={url}
+								target="_blank"
+								rel="noopener"
+								class="font-[560] text-text underline decoration-muted/60 underline-offset-2 hover:decoration-text focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+								>{label}</a
+							>
+						{/snippet}
+						{#if !handoff.prefilled && handoff.copied}
+							Prompt copied. Paste it into {@render appLink(handoff.url, handoff.label)}, then paste the reply below.
+						{:else if !handoff.prefilled}
+							Could not copy automatically. Use Copy prompt, then paste it into {@render appLink(handoff.url, handoff.label)}.
+						{:else if handoff.copied}
+							Opened {@render appLink(handoff.url, handoff.label)}. The prompt is also on your clipboard in case you need to sign in.
+						{:else}
+							Opened {@render appLink(handoff.url, handoff.label)}. Paste the reply below once it writes your chart.
+						{/if}
+					{:else}
+						Copy a tailored prompt into your chat app, then paste the reply below.
+					{/if}
 				</p>
 			</div>
 			<SplitButton
@@ -202,13 +256,26 @@
 				onclick={() => void sendPrompt()}
 			>
 				{#snippet label()}
-					{targetApp ? `Open in ${targetApp.label}` : copiedPrompt ? 'Copied prompt' : 'Copy prompt'}
+					{targetApp
+						? targetApp.queryParam
+							? `Open in ${targetApp.label}`
+							: `Copy & open ${targetApp.label}`
+						: copiedPrompt
+							? 'Copied prompt'
+							: 'Copy prompt'}
 				{/snippet}
 				<MenuItem icon="copy" checked={promptTarget === 'copy'} onclick={() => void sendPrompt('copy')}>Copy prompt</MenuItem>
 				<MenuDivider />
 				<Eyebrow class="px-3 py-1">Open in a chat app</Eyebrow>
 				{#each CHAT_APPS as app (app.id)}
-					<MenuItem icon={app.icon} checked={promptTarget === app.id} onclick={() => void sendPrompt(app.id)}>{app.label}</MenuItem>
+					<MenuItem
+						icon={app.icon}
+						badge={app.queryParam ? undefined : 'Paste'}
+						checked={promptTarget === app.id}
+						onclick={() => void sendPrompt(app.id)}
+					>
+						{app.label}
+					</MenuItem>
 				{/each}
 			</SplitButton>
 		</div>

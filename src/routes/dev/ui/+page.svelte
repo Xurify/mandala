@@ -59,7 +59,6 @@
 		openai: true,
 		gemini: true,
 		mistral: true,
-		perplexity: true,
 		grok: true,
 		'arrow-left': true,
 		target: true,
