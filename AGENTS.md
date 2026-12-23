@@ -120,6 +120,15 @@ scripts/precache-skip.ts      tells the service worker which built files only /d
 3. UI changes are looked at, not assumed: light and dark theme, desktop (split mode) and a ≤900px mobile width, keyboard focus visible. Use the browser tools to screenshot if you have them. A new interaction gets a card on `/dev/demo`.
 4. The change passes the checklist in `.cursor/skills/mandala-ui-review/SKILL.md`.
 
+## Skills
+
+Read the matching file in `.cursor/skills/` before the work. Tools other than Cursor don't load them on their own.
+
+- `mandala-component/SKILL.md`: adding or changing a component, screen or style.
+- `mandala-delight/SKILL.md`: a screen that feels flat, a finished moment, or a tactile interaction.
+- `mandala-method/SKILL.md`: chart content, method copy or the draft prompt.
+- `mandala-ui-review/SKILL.md`: reviewing a design, or before calling a UI change done.
+
 ## Git
 
 - Name a branch for the work: `<type>/<short-topic>`, lowercase, words joined by hyphens. Types: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`.

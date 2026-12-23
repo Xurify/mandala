@@ -18,8 +18,6 @@ Read the closest one before building:
 
 - `src/lib/components/FocusPicker.svelte` for a choice
 - `src/lib/components/DaySeal.svelte` and the closed branch of `TodayView.svelte` for a moment that just became true
-- `src/lib/components/HelperPanel.svelte` for a panel of pages that turn, and `HelperMoment.svelte` for a moment inside one
-- `HelperPicks.svelte` for a dealt hand with a swap, `HelperWrite.svelte` for steps on a thread
 - [recipes.md](recipes.md) for pointer drag, page turns, swaps, and threads
 
 ## 1. Change the concept, not the polish
@@ -29,7 +27,7 @@ When the user says "bland", "overwhelming", or "try something else", restyling w
 1. Name the **verb** (choose, sort, review, commit, reflect, close).
 2. Sketch three physical metaphors. Pick the one whose verbs are tactile (deal, draw, stamp, seal, drop).
 3. Let that metaphor drive layout, motion, and copy together. A part that ignores it reads as decoration.
-4. Ask the user which direction when two options are both strong (AskQuestion, 2–3 options).
+4. Ask the user which direction when two options are both strong (2–3 options).
 
 A second copy of the chart, a control that hides the groups, and a sheet of everything have all failed here. Show every group, and one item of each at a time.
 
