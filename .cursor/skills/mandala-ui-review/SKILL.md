@@ -26,7 +26,7 @@ Run through every item; fix before reporting.
 - [ ] Copy says goal, pillar, action. It does not rename them sub-goals, themes, or tasks in the same screen
 - [ ] The grid reads as a map kept and reviewed, not a list to refill every morning
 - [ ] Empty cells read as gaps, with a next step. Sample text can be ticked and is under the person’s control
-- [ ] No life-wheel, streak, or “do all 64” control unless that was the ask. A week’s handful of actions stays off the grid
+- [ ] No life-wheel or “do all 64” control unless that was the ask. No streak beyond the calendar's plain In a row count, and nothing that celebrates or guards it. A week’s handful of actions stays off the grid
 - [ ] One chart is one direction in the switcher, presets, and empty state
 
 **States**
@@ -68,7 +68,7 @@ Show the screenshots to the user inline. If a screenshot times out, retry once o
 Use the Mobbin tools when they are connected.
 
 - Stay in our field: habit, journaling, planning, self-improvement, focus. Proven references: Finch, Me+, Tiimo, Structured, stoic., Bloom, ABY Journal, Atoms, timespent, pliability, QUITTR, Liven.
-- Reject patterns that fight the method: daily grid rewrites, eight life-area wheels, streak counters, two primary actions, pillar hues on chrome. Take structure (one action, quiet paper, a ring) and leave the rest.
+- Reject patterns that fight the method: daily grid rewrites, eight life-area wheels, streaks that reward or warn, two primary actions, pillar hues on chrome. Take structure (one action, quiet paper, a ring) and leave the rest.
 - Search for the **pattern**, not the feature name: "onboarding goal setting", "progress ring", "bottom sheet picker", "empty state journal", "settings list".
 - Pull 3–6 examples, then name what each does well in one line and what we'd take. Map every idea back to existing tokens/classes. If it needs a new token or component, say so explicitly.
 - Never copy another app's hues or branding. Our color stays paper, ink, accent, and the eight pillar hues.

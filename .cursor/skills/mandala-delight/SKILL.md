@@ -16,7 +16,7 @@ description: >-
 
 Read the closest one before building:
 
-- `src/lib/components/FocusPicker.svelte` for a choice
+- `src/lib/components/FocusPicker.svelte` for a choice, plain on purpose: every pillar shown, a limit that says how to swap
 - `src/lib/components/DaySeal.svelte` and the closed branch of `TodayView.svelte` for a moment that just became true
 - [recipes.md](recipes.md) for pointer drag, page turns, swaps, and threads
 
@@ -31,7 +31,7 @@ When the user says "bland", "overwhelming", or "try something else", restyling w
 
 A second copy of the chart, a control that hides the groups, and a sheet of everything have all failed here. Show every group, and one item of each at a time.
 
-A chat that routes typed requests to a handful of jobs is a menu with extra steps. Bindu was one, with an intent bank to guess what people meant. As a notebook of pages it does the same jobs with a tap, and the open questions go to a chat app that answers them better. When the jobs can be listed, give each a door.
+A chat that routes typed requests to a handful of jobs is a menu with extra steps. The app once had one, with an intent bank to guess what people meant. The open questions go to a chat app that answers them better. When the jobs can be listed, give each a door.
 
 ## 2. A moment gets its own layout
 

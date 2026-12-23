@@ -1,7 +1,9 @@
 # Bindu
 
+> **Removed on 2026-12-19.** The app no longer has Bindu, and the files below are gone. This page is kept for its reasoning. Do not build from it.
+
 **Date:** 2026-10-14
-**Status:** Describes the code. "Order" at the bottom is what is still planned.
+**Status:** Removed. It described the code as it was on the date above.
 
 Bindu is the helper in the corner of the chart. It reads three things: the chart, the log of what was picked and ticked, and the method. Picks, notes and progress run on rules, instantly, on the device. Writing and reviewing lines are jobs rules can't do, so Bindu writes a prompt for whatever chat app the person already uses, and reads the reply they paste back. A person who connects their own AI provider can send that prompt from the panel instead. The name and its face come from the center dot of a mandala; see `DESIGN.md` → Voice and copy.
 

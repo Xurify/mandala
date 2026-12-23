@@ -1,6 +1,6 @@
 # Recipes
 
-Working versions of the drag recipes live in `src/lib/components/FocusPicker.svelte`. The page, swap, and thread recipes have no live version in the app: the code below is the reference.
+The drag, swap, and thread recipes have no live version in the app: the code below is the reference. Pages that turn are live in `src/lib/components/ui/Pages.svelte`.
 
 ## Pointer drag as an attachment
 
