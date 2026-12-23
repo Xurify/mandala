@@ -53,26 +53,26 @@ Run through every item; fix before reporting.
 
 ## Visual verification
 
-Use the `user-chrome-devtools` MCP when available (check its schema with GetDynamicTools first):
+Use the browser tools you have:
 
-1. `list_pages` and reuse the user's dev server tab if one exists; otherwise start `bun run dev` and `new_page`.
-2. `take_screenshot` at desktop width in split mode.
-3. Switch theme via the overflow menu (or `evaluate_script`: `document.documentElement.dataset.theme = 'dark'`) and screenshot again.
-4. `resize_page` to 390×844 and screenshot light + dark.
-5. Tab through the changed area with `press_key` and confirm focus rings.
+1. Reuse the user's running dev server if there is one; otherwise start `bun run dev`.
+2. Screenshot desktop width in split mode.
+3. Switch theme from the overflow menu (or set `document.documentElement.dataset.theme = 'dark'`) and screenshot again.
+4. Resize to 390×844 and screenshot light and dark.
+5. Tab through the changed area and confirm focus rings.
 
 Show the screenshots to the user inline. If a screenshot times out, retry once on another existing tab before giving up and saying so.
 
 ## Researching patterns on Mobbin
 
-Use the `user-Mobbin` MCP (`search_screens`, `search_flows`, `search_sections`; read schemas first).
+Use the Mobbin tools when they are connected.
 
 - Stay in our field: habit, journaling, planning, self-improvement, focus. Proven references: Finch, Me+, Tiimo, Structured, stoic., Bloom, ABY Journal, Atoms, timespent, pliability, QUITTR, Liven.
 - Reject patterns that fight the method: daily grid rewrites, eight life-area wheels, streak counters, two primary actions, pillar hues on chrome. Take structure (one action, quiet paper, a ring) and leave the rest.
 - Search for the **pattern**, not the feature name: "onboarding goal setting", "progress ring", "bottom sheet picker", "empty state journal", "settings list".
 - Pull 3–6 examples, then name what each does well in one line and what we'd take. Map every idea back to existing tokens/classes. If it needs a new token or component, say so explicitly.
 - Never copy another app's hues or branding. Our color stays paper, ink, accent, and the eight pillar hues.
-- When proposing directions, give the user 2–3 distinct options via AskQuestion, not a single take.
+- When proposing directions, give the user 2–3 distinct options, not a single take.
 
 ## Report format
 
