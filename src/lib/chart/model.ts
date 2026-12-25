@@ -470,7 +470,7 @@ export function parseChart(raw: string): ChartData | null {
 			actions: record.actions as string[][],
 			actionIds,
 			meta: parseMeta(record.meta),
-			days: (record.days && typeof record.days === 'object' ? record.days : undefined) as Record<string, DayLog> | undefined,
+			days: parseDays(record.days),
 			brief: parseBrief(record.brief),
 			tools: parseTools(record.tools),
 			icons: parseIcons(record.icons),
@@ -497,10 +497,39 @@ function parseActionIds(value: unknown): ActionId[][] {
 	});
 }
 
+function parseActionIdList(value: unknown): ActionId[] {
+	if (!Array.isArray(value)) return [];
+	return [...new Set(value.filter((item): item is ActionId => isId('action', item)))];
+}
+
+function parseDays(value: unknown): Record<string, DayLog> | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const out: Record<string, DayLog> = {};
+	for (const [dateKey, entry] of Object.entries(value as Record<string, unknown>)) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+		const record = entry as Record<string, unknown>;
+		const log: DayLog = {
+			focus: parseActionIdList(record.focus),
+			checked: parseActionIdList(record.checked)
+		};
+		if (record.started === true) log.started = true;
+		if (record.at && typeof record.at === 'object' && !Array.isArray(record.at)) {
+			const atEntries = Object.entries(record.at as Record<string, unknown>).filter(
+				(pair): pair is [ActionId, string] =>
+					isId('action', pair[0]) && typeof pair[1] === 'string' && /^\d{2}:\d{2}$/.test(pair[1])
+			);
+			if (atEntries.length > 0) log.at = Object.fromEntries(atEntries);
+		}
+		out[dateKey] = log;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function parseMeta(value: unknown): Record<ActionId, ActionMeta> | undefined {
-	if (!value || typeof value !== 'object') return undefined;
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
 	const entries = Object.entries(value as Record<string, unknown>).filter(
-		(entry): entry is [ActionId, ActionMeta] => isId('action', entry[0]) && !!entry[1] && typeof entry[1] === 'object'
+		(entry): entry is [ActionId, ActionMeta] =>
+			isId('action', entry[0]) && !!entry[1] && typeof entry[1] === 'object' && !Array.isArray(entry[1])
 	);
 	return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
@@ -844,18 +873,12 @@ export function leftToday(data: ChartData, today: string = todayKey()): number {
 	return left;
 }
 
-export function pillarActivityLast7(data: ChartData): number[] {
+export function pillarActivityLast7(data: ChartData, now: Date = new Date()): number[] {
 	const counts = Array.from({ length: 8 }, () => 0);
 	if (!data.days) return counts;
 
-	const today = new Date();
 	for (let offset = 0; offset < 7; offset++) {
-		const date = new Date(today);
-		date.setDate(today.getDate() - offset);
-		const year = date.getFullYear();
-		const month = String(date.getMonth() + 1).padStart(2, '0');
-		const day = String(date.getDate()).padStart(2, '0');
-		const dateKey = `${year}-${month}-${day}`;
+		const dateKey = dateKeyOffset(-offset, now);
 		const log: DayLog | undefined = data.days[dateKey];
 		if (!log) continue;
 

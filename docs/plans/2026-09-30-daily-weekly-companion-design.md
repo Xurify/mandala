@@ -1,9 +1,23 @@
 # Daily & Weekly Companion — Design
 
 **Date:** 2026-09-30  
-**Status:** Approved
+**Status:** Reconciled on 2026-12-25 (partially shipped, partially superseded by PR #31)
 
-## Overview
+> **Status after PR #31 (`f539072`):** Mandala simplified to three core views (**Today**, **Calendar**, **Chart**) with Convex + Better Auth account sync (`docs/device-sync.md`). Parts of this original design were shipped and evolved; others were intentionally removed or replaced. See the table below before building from this document.
+>
+> | Section | Status on `main` | Notes |
+> | --- | --- | --- |
+> | 1. Data model (`ActionKind`, `ActionMeta`, `DayLog`) | Shipped (evolved) | Uses sortable `ActionId` keys (`action_...`) instead of cell keys, adds `started` and `at`, plus `cleared`, `tools`, `icons`, `brief`, `share`, and `contract.ts` placement. `parseDays` now validates imported/synced `days` entries. |
+> | 1. `WeekReflection` / `ChartData.weeks` | Superseded (removed in PR #31) | Replaced by the weekly progress summary card, `WeekStrip`, and quiet-pillars line in `CalendarView.svelte`. |
+> | 2. Today View (`TodayView.svelte`, `FocusPicker.svelte`) | Shipped (simplified) | Three-tab dock (**Today**, **Calendar**, **Chart**), Habits + One-time checklist, shelves under actions, `DaySeal`, `Plan tomorrow`, and `Also today`. Balance dot strip and shake animation were replaced by the grouped pillar checklist with **Suggest 3**. |
+> | 3. Action Taxonomy (`SidePanel.svelte`, `MandalaGrid.svelte`) | Shipped | `Standard` / `Routine` / `Milestone` control, inline **Pin** and **Mark done**, note field (links move to the pillar shelf), grid pin/note dots and milestone strikethrough. |
+> | 4. Sunday Weekly Reflection | Superseded (removed in PR #31) | `WeeklyReflection.svelte` and the Sunday notice were removed. Weekly review lives in **Calendar** (`This week`, `Goals`/`Pillars`, `In a row`, `WeekStrip`). |
+> | 5. Guided Harada 4P Onboarding | Superseded | Replaced by center-out writing (`CenterOut.svelte`, `src/lib/chart/start.ts`) with preset borrowing and **Keep building**. |
+> | Non-goals (no accounts/sync, no streaks) | Superseded (PR #31) | Optional Convex + Better Auth sync is documented in `docs/device-sync.md`. Calendar shows one plain `In a row` day count with no streak celebration or loss warning. |
+
+## Original Design (2026-09-30)
+
+### Overview
 
 Four interlocking features that turn Mandala from a static chart into a daily and weekly driver:
 

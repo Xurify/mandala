@@ -103,6 +103,34 @@ describe('parseChart', () => {
 		expect(parsed?.meta).toEqual(data.meta);
 		expect(parsed?.days).toEqual(data.days);
 	});
+
+	it('validates days entries and drops malformed values without crashing', () => {
+		const data = slotted(emptyChart());
+		const parsed = parseChart(
+			JSON.stringify({
+				...data,
+				meta: { [A.a0_0]: { note: 'Chapter 3' }, [A.a0_1]: ['not-an-object'] },
+				days: {
+					'not-a-date': { focus: [A.a0_0], checked: [A.a0_0] },
+					'2026-10-01': null,
+					'2026-10-02': {
+						focus: [A.a0_0, A.a0_0, 'a0_1'],
+						checked: 'bad',
+						started: true,
+						at: { [A.a0_0]: '08:15', [A.a0_1]: '8:5', invalid: '09:00' }
+					},
+					'2026-10-03': { focus: [], checked: [], started: 'yes' }
+				}
+			})
+		);
+		expect(parsed?.meta).toEqual({ [A.a0_0]: { note: 'Chapter 3' } });
+		expect(parsed?.days).toEqual({
+			'2026-10-02': { focus: [A.a0_0], checked: [], started: true, at: { [A.a0_0]: '08:15' } },
+			'2026-10-03': { focus: [], checked: [] }
+		});
+		expect(parseChart(JSON.stringify({ ...data, days: [] }))?.days).toBeUndefined();
+		expect(parseChart(JSON.stringify({ ...data, meta: [] }))?.meta).toBeUndefined();
+	});
 });
 
 describe('search and fill', () => {
@@ -329,17 +357,17 @@ describe('companion helpers', () => {
 
 	it('computes pillar activity over the last 7 days', () => {
 		const chartData = slotted(emptyChart());
-		const today = todayKey();
+		const now = new Date(2026, 9, 10, 12);
 		chartData.days = {
-			[today]: {
-				focus: [A.a0_0, A.a2_1],
-				checked: [A.a0_0]
-			}
+			'2026-10-10': { focus: [A.a0_0, A.a2_1], checked: [A.a0_0] },
+			'2026-10-04': { focus: [A.a1_0], checked: [] },
+			'2026-10-03': { focus: [A.a3_0], checked: [A.a3_0] }
 		};
-		const activity = pillarActivityLast7(chartData);
+		const activity = pillarActivityLast7(chartData, now);
 		expect(activity[0]).toBe(1);
+		expect(activity[1]).toBe(1);
 		expect(activity[2]).toBe(1);
-		expect(activity[1]).toBe(0);
+		expect(activity[3]).toBe(0);
 	});
 
 	it('offsets date keys by whole days', () => {

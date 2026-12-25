@@ -81,9 +81,14 @@ export class AccountSync {
 			this.status = 'off';
 			return;
 		}
-		window.addEventListener('online', () => this.soon(0));
+		window.addEventListener('online', () => {
+			if (this.user) this.soon(0);
+			else if (this.status === 'offline') void this.#loadSession();
+		});
 		document.addEventListener('visibilitychange', () => {
-			if (document.visibilityState === 'visible' && this.user) this.soon(0);
+			if (document.visibilityState !== 'visible') return;
+			if (this.user) this.soon(0);
+			else if (this.status === 'offline') void this.#loadSession();
 		});
 		void this.#bootstrap();
 	}
@@ -242,6 +247,10 @@ export class AccountSync {
 		this.#teardown();
 		const auth = await this.#getAuth();
 		const client = await createRealtimeClient();
+		if (this.user?.id !== userId) {
+			void client.close();
+			return;
+		}
 		client.setAuth(async () => {
 			try {
 				const result = await auth.convex.token({ fetchOptions: { throw: false } });
