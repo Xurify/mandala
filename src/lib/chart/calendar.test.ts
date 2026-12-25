@@ -99,6 +99,28 @@ describe('monthOf', () => {
 		expect(strip[5]?.ticks).toEqual([0, 0, 2]);
 	});
 
+	it('keeps a multi-day streak alive when today is unticked and tracks quiet pillars', () => {
+		const data = slotted(emptyChart());
+		data.goal = 'Build habits';
+		data.pillars[0] = 'Move';
+		data.pillars[1] = 'Read';
+		data.pillars[2] = 'Empty actions';
+		data.actions[0]![0] = 'Walk 20 min';
+		data.actions[1]![0] = 'Read 10 pages';
+		data.days = {
+			'2026-10-08': { focus: [], checked: [A.a0_0] },
+			'2026-10-09': { focus: [], checked: [A.a0_0] },
+			'2026-10-10': { focus: [], checked: [A.a0_0] },
+			'2026-10-06': { focus: [], checked: [A.a0_0] }
+		};
+		const sunday = new Date(2026, 9, 11, 12);
+		const summary = progressSummary([{ id: 'habits', title: 'Build habits', data }], sunday);
+		expect(summary.streak).toBe(3);
+		expect(summary.weekTicks).toBe(4);
+		expect(summary.namedPillars).toBe(3);
+		expect(summary.quietPillars).toEqual([1]);
+	});
+
 	it('names each pillar a day touched once, lowest first', () => {
 		const month = monthOf(mine(), 2026, 9, now);
 		expect(month.weeks[1]![4]!.pillars).toEqual([0, 2]);

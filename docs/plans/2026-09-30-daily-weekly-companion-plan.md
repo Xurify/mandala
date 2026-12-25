@@ -1,7 +1,15 @@
 # Implementation Plan — Daily & Weekly Companion
 
 **Design doc:** `docs/plans/2026-09-30-daily-weekly-companion-design.md`  
+**Status:** Archived / reconciled on 2026-12-25 against `main` (post-PR #31 `f539072`).  
 **Target:** 0 errors, 0 warnings on `bun run check`; all tests pass.
+
+> **Current status:** Do not execute phases 4–9 as written below.
+> - **Phases 1–3, 5, 6** (`model.ts` types/helpers, store methods, icons, `SidePanel.svelte` taxonomy editor, `MandalaGrid.svelte` indicators) are shipped and evolved to use `ActionId` keys and `contract.ts`.
+> - **Phase 4** (`TodayView.svelte`) is shipped in simplified form with `FocusPicker.svelte` and the 3-tab dock (`Today`, `Calendar`, `Chart`).
+> - **Phase 7** (`WeeklyReflection.svelte`) was removed in PR #31 (`f539072`); weekly progress moved to `CalendarView.svelte` + `WeekStrip.svelte`.
+> - **Phase 8** (`HaradaOnboarding.svelte`) was superseded by `CenterOut.svelte` + `src/lib/chart/start.ts`.
+> - **Phase 9** (`--color-today-ring-inactive`, `@keyframes shake`) is obsolete; `src/app.css` uses the shared OKLCH design tokens documented in `DESIGN.md`.
 
 ---
 
